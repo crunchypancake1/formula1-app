@@ -57,6 +57,7 @@ export async function liveDrivers(
       SELECT DISTINCT ON (user_id) *
         FROM telemetry.car_frame
        WHERE session_uid = ${sessionUid}
+         AND timestamp >= NOW() - INTERVAL '2 minutes'
        ORDER BY user_id, overall_frame_identifier DESC
     )
     SELECT latest.user_id,

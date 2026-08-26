@@ -29,8 +29,6 @@ function penalty(overrides: Partial<PenaltyEventRow> = {}): PenaltyEventRow {
     penalty_type: "TIME_PENALTY",
     infringement_type: "CORNER_CUTTING_GAINED_TIME",
     time_seconds: 5,
-    lap_num: 3,
-    places_gained: 0,
     ...overrides,
   };
 }
@@ -67,16 +65,15 @@ describe("buildFeed", () => {
     expect(feed.map((item) => item.frame)).toEqual([400, 300, 200, 100]);
   });
 
-  it("renders a penalty with a time_seconds value as an 'Ns time penalty'", () => {
+  it("renders a penalty with a time_seconds value as 'Ns · infringement'", () => {
     const [item] = buildFeed([], [penalty({ time_seconds: 5 })], [], []);
 
-    expect(item.message).toBe(
-      "5s time penalty — Driver One (Corner Cutting Gained Time)"
-    );
+    expect(item.message).toBe("Driver One — 5s · Corner cutting, gained time");
     expect(item.kind).toBe("penalty");
+    expect(item.icon).toBe("time-penalty");
   });
 
-  it("falls back to the penalty type when there is no time value (e.g. a warning)", () => {
+  it("drops the time qualifier when there is no time value (e.g. a warning)", () => {
     const [item] = buildFeed(
       [],
       [penalty({ time_seconds: null, penalty_type: "WARNING" })],
@@ -84,7 +81,20 @@ describe("buildFeed", () => {
       []
     );
 
-    expect(item.message).toBe("Warning — Driver One (Corner Cutting Gained Time)");
+    expect(item.message).toBe("Driver One — Corner cutting, gained time");
+    expect(item.icon).toBe("warning");
+  });
+
+  it("never spells the penalty type out in the message text — only the icon carries it", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "DISQUALIFIED", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.message).not.toMatch(/disqualif/i);
+    expect(item.icon).toBe("disqualified");
   });
 
   it("names the other driver for a penalty involving two cars", () => {
@@ -95,7 +105,73 @@ describe("buildFeed", () => {
       []
     );
 
-    expect(item.message).toContain("involving Driver Two");
+    expect(item.message).toContain("with Driver Two");
+  });
+
+  it("falls back to displayEnum for an infringement type not in the label table", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ infringement_type: "SOME_NEW_INFRINGEMENT", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.message).toBe("Driver One — Some New Infringement");
+  });
+
+  it("assigns lap-invalid icons to the lap-invalidation penalty group", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "THIS_LAP_INVALIDATED_WITHOUT_REASON", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.icon).toBe("lap-invalid");
+  });
+
+  it("assigns drive-through icons to drive-through and reminder penalties", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "PENALTY_REMINDER", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.icon).toBe("drive-through");
+  });
+
+  it("assigns stop-go icons to stop-go and parked-too-long penalties", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "PARKED_TOO_LONG_TIMER", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.icon).toBe("stop-go");
+  });
+
+  it("assigns grid-penalty icons to grid and formation-lap-removal penalties", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "REMOVED_FROM_FORMATION_LAP", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.icon).toBe("grid-penalty");
+  });
+
+  it("assigns retirement icons to RETIRED penalties", () => {
+    const [item] = buildFeed(
+      [],
+      [penalty({ penalty_type: "RETIRED", time_seconds: null })],
+      [],
+      []
+    );
+
+    expect(item.icon).toBe("retirement");
   });
 
   it("formats a fastest-lap event's seconds as m:ss.mmm, not raw seconds", () => {
@@ -108,6 +184,7 @@ describe("buildFeed", () => {
     const [item] = buildFeed([], [], [retirement({ reason: "TERMINAL_DAMAGE" })], []);
 
     expect(item.message).toBe("Driver Two has retired — Terminal Damage");
+    expect(item.icon).toBe("retirement");
   });
 
   it("builds a safety car message from type + event", () => {
@@ -120,6 +197,21 @@ describe("buildFeed", () => {
 
     expect(item.message).toBe("Virtual Safety Car deployed");
     expect(item.kind).toBe("safety-car");
+    expect(item.icon).toBe("safety-car");
+  });
+
+  it("assigns a fastest-lap icon to a fastest-lap event", () => {
+    const [item] = buildFeed([], [], [], [fastestLap()]);
+
+    expect(item.icon).toBe("fastest-lap");
+  });
+
+  it("assigns flag icons to chequered and red flag events", () => {
+    const [chequered] = buildFeed([rc({ event_code: "CHQF" })], [], [], []);
+    const [red] = buildFeed([rc({ event_code: "RDFL" })], [], [], []);
+
+    expect(chequered.icon).toBe("flag-chequered");
+    expect(red.icon).toBe("flag-red");
   });
 
   it("drops a SCAR event whose type is NONE rather than showing a blank line", () => {
@@ -143,6 +235,7 @@ describe("buildFeed", () => {
 
     expect(item.message).toBe("DRS disabled — Safety Car Deployed");
     expect(item.kind).toBe("drs");
+    expect(item.icon).toBe("drs");
   });
 
   it("caps the merged feed at 30 items even when every source is full", () => {

@@ -10,6 +10,9 @@ export function renderDashboard(): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/images/logo.png">
 <title>F1 Live Dashboard</title>
 <style>${STYLES}</style>
 </head>
@@ -129,6 +132,19 @@ body {
 }
 @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
 
+@media (max-width: 640px) {
+  .dashboard { padding: 0.75rem 0.6rem 2rem; }
+  .header { flex-direction: column; align-items: flex-start; }
+  .header-right { width: 100%; justify-content: space-between; gap: 0.75rem; }
+  .session-type { font-size: 1.1rem; }
+  .panel { padding: 0.65rem; }
+  th.col-int, td.col-int, th.col-lastlap, td.col-lastlap { display: none; }
+  table.board { font-size: 0.8rem; }
+  .your-race-link { min-height: 44px; padding: 0.6rem 0.9rem; }
+  .driver-code { display: inline; }
+  .driver-name { display: none; }
+}
+
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -155,17 +171,18 @@ body {
 .track-map-wrap .corner-num { font: bold 12px Arial, sans-serif; }
 .track-map-wrap .sf-line { stroke: currentColor; stroke-width: 3; }
 .car-dot {
-  position: absolute; width: 15px; height: 15px; border-radius: 50%;
-  border: 2px solid #0a0a0d; transform: translate(-50%, -50%);
+  position: absolute; top: 0; left: 0; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid #0a0a0d;
   display: grid; place-items: center;
-  font-size: 8px; font-weight: 800; color: #0a0a0d;
-  transition: left 0.9s linear, top 0.9s linear;
+  font-size: 9px; font-weight: 800;
   z-index: 2;
+  will-change: transform;
 }
 .car-dot.player-focus { box-shadow: 0 0 0 2px #fff; }
 .no-map { display: grid; place-items: center; height: 100%; color: var(--text-dim); font-size: 0.85rem; text-align: center; }
 
 /* ---- leaderboard ---- */
+.board-wrap { overflow-x: auto; }
 table.board { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 table.board th {
   text-align: left; font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase;
@@ -178,6 +195,8 @@ table.board tr.retired td { opacity: 0.45; }
 .team-bar { display: inline-block; width: 4px; height: 1.4rem; border-radius: 2px; margin-right: 0.55rem; vertical-align: middle; }
 .driver-name { font-weight: 600; }
 .driver-cell { display: flex; align-items: center; }
+.team-logo { width: 1.3rem; height: 1.3rem; object-fit: contain; margin-right: 0.5rem; flex: none; }
+.driver-code { display: none; font-weight: 700; letter-spacing: 0.03em; }
 .num-tag { color: var(--text-dim); font-size: 0.72rem; margin-left: 0.4rem; }
 .mono { font-variant-numeric: tabular-nums; }
 .lap-time.session-fastest { color: var(--purple); font-weight: 700; }
@@ -203,19 +222,21 @@ table.board tr.retired td { opacity: 0.45; }
 .feed { grid-column: 1 / -1; }
 .feed-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
 .feed-list li {
-  display: flex; gap: 0.6rem; align-items: baseline;
+  display: flex; gap: 0.6rem; align-items: flex-start;
   padding: 0.5rem 0.25rem; border-bottom: 1px solid var(--border); font-size: 0.85rem;
 }
 .feed-list li:last-child { border-bottom: none; }
-.feed-time { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 0.75rem; width: 4.2rem; flex: none; }
-.feed-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 0.35rem; }
-.feed-dot.flag { background: var(--text-dim); }
-.feed-dot.lights { background: var(--yellow); }
-.feed-dot.drs { background: var(--green); }
-.feed-dot.safety-car { background: var(--yellow); }
-.feed-dot.penalty { background: var(--accent); }
-.feed-dot.retirement { background: var(--text-dim); }
-.feed-dot.fastest-lap { background: var(--purple); }
+.feed-time { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 0.75rem; width: 4.2rem; flex: none; margin-top: 0.15rem; }
+.feed-icon { width: 16px; height: 16px; flex: none; margin-top: 0.1rem; }
+.feed-icon svg { width: 100%; height: 100%; display: block; }
+.feed-icon.flag { color: var(--text-dim); }
+.feed-icon.lights { color: var(--yellow); }
+.feed-icon.drs { color: var(--green); }
+.feed-icon.safety-car { color: var(--yellow); }
+.feed-icon.penalty { color: var(--accent); }
+.feed-icon.retirement { color: var(--text-dim); }
+.feed-icon.fastest-lap { color: var(--purple); }
+.feed-message { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .feed-empty { color: var(--text-dim); font-size: 0.85rem; padding: 0.5rem 0.25rem; }
 `;
 
@@ -230,6 +251,40 @@ const SCRIPT = `
     WILLIAMS: "--williams", ASTON_MARTIN: "--aston-martin", ALPINE: "--alpine",
     RB: "--rb", HAAS: "--haas", MCLAREN: "--mclaren", SAUBER: "--sauber",
     AUDI: "--audi", CADILLAC: "--cadillac"
+  };
+
+  // Actual hex values behind the CSS vars above — needed at runtime to compute
+  // dot-text contrast, since a var() reference can't be read back as an RGB triple.
+  var TEAM_COLOR_HEX = {
+    MERCEDES: "#27f4d2", FERRARI: "#e8002d", RED_BULL_RACING: "#3671c6",
+    WILLIAMS: "#64c4ff", ASTON_MARTIN: "#229971", ALPINE: "#0093cc",
+    RB: "#6692ff", HAAS: "#b6babd", MCLAREN: "#ff8000", SAUBER: "#52e252",
+    AUDI: "#bb0a30", CADILLAC: "#8a8f98"
+  };
+
+  var TEAM_LOGO_SLUGS = {
+    MERCEDES: "mercedes", FERRARI: "ferrari", RED_BULL_RACING: "red-bull-racing",
+    WILLIAMS: "williams", ASTON_MARTIN: "aston-martin", ALPINE: "alpine",
+    RB: "rb", HAAS: "haas", MCLAREN: "mclaren", SAUBER: "sauber",
+    AUDI: "audi", CADILLAC: "cadillac"
+  };
+
+  var ICONS = {
+    "flag-chequered": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h14v8H5z"/><rect x="5" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="12" y="4" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="8.5" y="8" width="3.5" height="4" fill="currentColor" stroke="none"/><rect x="15.5" y="8" width="3.5" height="4" fill="currentColor" stroke="none"/></svg>',
+    "flag-red": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h14l-3 4 3 4H5" fill="currentColor"/></svg>',
+    "flag-yellow": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h14l-3 4 3 4H5" fill="currentColor"/></svg>',
+    lights: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="4" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="14" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2" fill="currentColor" stroke="none"/></svg>',
+    drs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h13"/><path d="M13 6l6 6-6 6"/></svg>',
+    "safety-car": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16l1.5-5A2 2 0 0 1 6.4 9.6h11.2a2 2 0 0 1 1.9 1.4L21 16"/><rect x="2" y="16" width="20" height="3" rx="1"/><circle cx="7" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="17" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>',
+    "lap-invalid": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>',
+    "time-penalty": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    "drive-through": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h13"/><path d="M12 7l5 5-5 5"/><path d="M20 5v14"/></svg>',
+    "stop-go": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/></svg>',
+    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 9v5"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/></svg>',
+    disqualified: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>',
+    "grid-penalty": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><rect x="14" y="14" width="6" height="6"/></svg>',
+    retirement: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2-2z"/></svg>',
+    "fastest-lap": '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>'
   };
 
   var TRACK_SLUGS = {
@@ -247,10 +302,35 @@ const SCRIPT = `
   // eliminated per phase rather than five, unlike the 20-car field this used to assume.
   var QUALI_CUTOFFS = { QUALIFYING_1: 16, QUALIFYING_2: 10, SPRINT_SHOOTOUT_1: 16, SPRINT_SHOOTOUT_2: 10 };
 
+  function teamBase(teamName) {
+    return String(teamName || "").replace(/_\\d+$/, "");
+  }
+
   function teamColor(teamName) {
-    var base = String(teamName || "").replace(/_\\d+$/, "");
-    var v = TEAM_COLOR_VARS[base];
+    var v = TEAM_COLOR_VARS[teamBase(teamName)];
     return v ? "var(" + v + ")" : "var(--team-fallback)";
+  }
+
+  function teamSlug(teamName) {
+    return TEAM_LOGO_SLUGS[teamBase(teamName)] || null;
+  }
+
+  // An unknown team (a game patch adding one before its logo ships) degrades to
+  // no image rather than a broken-image icon — the colour bar carries it instead.
+  function teamLogoImg(teamName) {
+    var slug = teamSlug(teamName);
+    if (!slug) return "";
+    return '<img class="team-logo" src="/images/team-logos/' + slug + '.png" loading="lazy" alt="" onerror="this.style.display=\\'none\\'">';
+  }
+
+  // WCAG relative-luminance threshold, cheap enough to run per dot per poll.
+  function contrastColor(hex) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || "");
+    if (!m) return "#0a0a0d";
+    var r = parseInt(m[1], 16) / 255, g = parseInt(m[2], 16) / 255, b = parseInt(m[3], 16) / 255;
+    function lin(c) { return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+    var L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    return L > 0.45 ? "#0a0a0d" : "#f5f5f7";
   }
 
   function displayEnum(value) {
@@ -373,12 +453,6 @@ const SCRIPT = `
     return '<div class="status-strip">' + pills.join("") + '</div>';
   }
 
-  function currentLapFraction(driver, trackLength) {
-    if (!trackLength || driver.lap_distance == null) return null;
-    var f = driver.lap_distance / trackLength;
-    return ((f % 1) + 1) % 1;
-  }
-
   // Exactly one zone per track straddles the start/finish line, so its end
   // fraction sits *below* its start (Monza: 0.995 -> 0.078). Both helpers unroll
   // that zone onto a 0..2 line; testing "f >= start && f < end" directly would
@@ -394,6 +468,10 @@ const SCRIPT = `
     return f >= zone.start ? f - zone.start : f + 1 - zone.start;
   }
 
+  // zone.points is a Float32Array of (x, y) pairs sampled every ~2 SVG units at
+  // map load. At 22 cars x 60fps, calling getPointAtLength per car per frame is
+  // ~1300 layout-forcing geometry calls a second; lerping a precomputed table
+  // is not.
   function pointAtFraction(zones, f) {
     if (!zones.length) return null;
     var zone = null;
@@ -404,7 +482,15 @@ const SCRIPT = `
     // rather than dropping it off the map if a track's data ever isn't.
     if (!zone) zone = zones[zones.length - 1];
     var t = Math.min(1, Math.max(0, zoneOffset(zone, f) / (zoneSpan(zone) || 1)));
-    return zone.el.getPointAtLength(t * zone.len);
+    var idx = t * (zone.n - 1);
+    var i0 = Math.floor(idx);
+    var i1 = Math.min(zone.n - 1, i0 + 1);
+    var frac = idx - i0;
+    var pts = zone.points;
+    return {
+      x: pts[i0 * 2] + (pts[i1 * 2] - pts[i0 * 2]) * frac,
+      y: pts[i0 * 2 + 1] + (pts[i1 * 2 + 1] - pts[i0 * 2 + 1]) * frac
+    };
   }
 
   // Only a successful fetch stays in the cache. Caching the failure — which a
@@ -425,6 +511,20 @@ const SCRIPT = `
   }
 
   var mapState = { slug: null, zones: null };
+  var mapScale = null;
+  var HALF_DOT = 9; // half of .car-dot's 18px width
+
+  function recomputeScale() {
+    var svg = document.querySelector(".track-map-wrap svg.layout");
+    if (!svg) { mapScale = null; return; }
+    var rect = svg.getBoundingClientRect();
+    var vb = svg.viewBox.baseVal;
+    if (!rect.width || !vb || !vb.width) { mapScale = null; return; }
+    mapScale = { scaleX: rect.width / vb.width, scaleY: rect.height / vb.height };
+  }
+
+  window.addEventListener("resize", recomputeScale);
+  window.addEventListener("orientationchange", recomputeScale);
 
   // Idempotent: the dashboard re-enters ensureTrackMap on every 3s poll, and
   // rewriting identical markup each time would restart the message's layout.
@@ -433,6 +533,28 @@ const SCRIPT = `
       container.innerHTML = '<div class="no-map">Track map unavailable for this circuit.</div>';
     }
     mapState = { slug: null, zones: null };
+    mapScale = null;
+  }
+
+  var ZONE_SAMPLE_STEP = 2; // SVG units between lookup-table samples
+
+  function buildZoneLookup(el) {
+    var len = el.getTotalLength();
+    var n = Math.max(2, Math.ceil(len / ZONE_SAMPLE_STEP) + 1);
+    var points = new Float32Array(n * 2);
+    for (var i = 0; i < n; i++) {
+      var p = el.getPointAtLength((i / (n - 1)) * len);
+      points[i * 2] = p.x;
+      points[i * 2 + 1] = p.y;
+    }
+    return {
+      el: el,
+      start: parseFloat(el.dataset.start),
+      end: parseFloat(el.dataset.end),
+      len: len,
+      points: points,
+      n: n
+    };
   }
 
   function ensureTrackMap(container, track) {
@@ -460,50 +582,164 @@ const SCRIPT = `
         .replace("<svg ", '<svg class="layout" ');
       var svg = container.querySelector("svg.layout");
       var paths = Array.prototype.slice.call(svg.querySelectorAll("path.zone"));
-      var zones = paths.map(function (el) {
-        return { el: el, start: parseFloat(el.dataset.start), end: parseFloat(el.dataset.end), len: el.getTotalLength() };
-      }).sort(function (a, b) { return a.start - b.start; });
+      var zones = paths.map(buildZoneLookup).sort(function (a, b) { return a.start - b.start; });
       mapState = { slug: slug, zones: zones };
+      recomputeScale();
     });
   }
 
-  function renderDots(container, drivers, track) {
+  // Per-driver interpolation state, keyed by user_id. Populated from both the
+  // 3s /api/live poll (bootstrap + fallback) and the 1s /api/positions poll.
+  var positionState = {};
+  var driverMeta = {};
+  var trackLength = null;
+
+  var EASE_MS = 250;
+  var STALE_MS = 2500; // ~2.5x the 1s position poll interval
+  var FLASHBACK_JUMP_M = 200;
+
+  // Shortest signed delta from "from" to "to" on a circular track of length
+  // trackLen — without this a lap-line crossing (dist wraps trackLen -> 0)
+  // would ease the "long way round" instead of across the line.
+  function shortestDelta(from, to, trackLen) {
+    var raw = to - from;
+    if (!trackLen) return raw;
+    var d = ((raw % trackLen) + trackLen * 1.5) % trackLen - trackLen / 2;
+    return d;
+  }
+
+  function ingestPositions(list, now) {
+    list.forEach(function (sample) {
+      if (!driverMeta[sample.user_id]) return; // not in meta yet — wait for the next full poll
+      var frozen = sample.result_status === "RETIRED" ||
+        sample.result_status === "DISQUALIFIED" ||
+        sample.result_status === "DID_NOT_FINISH" ||
+        sample.pit_status === "IN_PIT_AREA";
+      var speedMps = sample.speed != null && sample.speed > 0 ? sample.speed / 3.6 : 0;
+      var dist = sample.lap_distance;
+      var prior = positionState[sample.user_id];
+
+      if (dist == null) {
+        if (prior) { prior.frozen = true; prior.position = sample.position; }
+        return;
+      }
+
+      if (!prior) {
+        positionState[sample.user_id] = {
+          dist: dist, speedMps: speedMps, sampleAt: now,
+          renderedDist: dist, frozen: frozen, position: sample.position
+        };
+        return;
+      }
+
+      var delta = shortestDelta(prior.dist, dist, trackLength);
+      var flashback = delta < -FLASHBACK_JUMP_M;
+
+      prior.dist = dist;
+      prior.speedMps = speedMps;
+      prior.sampleAt = now;
+      prior.frozen = frozen;
+      prior.position = sample.position;
+      if (flashback) prior.renderedDist = dist;
+    });
+  }
+
+  function renderDots() {
+    var container = document.getElementById("map");
+    if (!container) return;
     var svg = container.querySelector("svg.layout");
-    if (!svg || !mapState.zones) return;
-    var rect = svg.getBoundingClientRect();
-    var vb = svg.viewBox.baseVal;
-    var scaleX = rect.width / vb.width, scaleY = rect.height / vb.height;
+    if (!svg || !mapState.zones || !mapScale) return;
 
     var existing = {};
     Array.prototype.forEach.call(container.querySelectorAll(".car-dot"), function (el) {
       existing[el.dataset.userId] = el;
     });
 
-    drivers.forEach(function (d) {
-      var f = currentLapFraction(d, track ? track.track_length : null);
+    Object.keys(positionState).forEach(function (uid) {
+      var st = positionState[uid];
+      var meta = driverMeta[uid];
+      if (!meta) return;
+      var f = trackLength ? (((st.renderedDist / trackLength) % 1) + 1) % 1 : null;
       var pt = f === null ? null : pointAtFraction(mapState.zones, f);
-      var el = existing[d.user_id];
+      var el = existing[uid];
       if (!el) {
         el = document.createElement("div");
         el.className = "car-dot";
-        el.dataset.userId = String(d.user_id);
+        el.dataset.userId = uid;
         container.appendChild(el);
       } else {
-        delete existing[d.user_id];
+        delete existing[uid];
       }
-      el.style.background = teamColor(d.team_name);
-      el.title = d.driver_name + " — P" + (d.position != null ? d.position : "—");
-      el.textContent = d.position != null ? String(d.position) : "";
+      el.style.background = teamColor(meta.team_name);
+      el.style.color = contrastColor(TEAM_COLOR_HEX[teamBase(meta.team_name)]);
+      el.title = meta.driver_name + " — P" + (st.position != null ? st.position : "—");
+      el.textContent = meta.race_number != null ? String(meta.race_number) : "";
       if (pt) {
         el.style.display = "grid";
-        el.style.left = (pt.x * scaleX) + "px";
-        el.style.top = (pt.y * scaleY) + "px";
+        el.style.transform = "translate3d(" + (pt.x * mapScale.scaleX - HALF_DOT) + "px," +
+          (pt.y * mapScale.scaleY - HALF_DOT) + "px,0)";
       } else {
         el.style.display = "none";
       }
     });
 
     Object.keys(existing).forEach(function (id) { existing[id].remove(); });
+  }
+
+  var rafId = null;
+  var lastFrameTs = null;
+
+  function tickMotion(now) {
+    var dt = lastFrameTs != null ? now - lastFrameTs : 16;
+    lastFrameTs = now;
+
+    Object.keys(positionState).forEach(function (uid) {
+      var st = positionState[uid];
+      var stale = now - st.sampleAt > STALE_MS;
+      var target = st.frozen || stale || !st.speedMps
+        ? st.dist
+        : st.dist + st.speedMps * ((now - st.sampleAt) / 1000);
+      var delta = shortestDelta(st.renderedDist, target, trackLength);
+      var ease = 1 - Math.exp(-dt / EASE_MS);
+      var rendered = st.renderedDist + delta * ease;
+      st.renderedDist = trackLength ? ((rendered % trackLength) + trackLength) % trackLength : rendered;
+    });
+
+    renderDots();
+    rafId = requestAnimationFrame(tickMotion);
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+    } else if (!rafId) {
+      lastFrameTs = null;
+      rafId = requestAnimationFrame(tickMotion);
+    }
+  });
+
+  var POSITIONS_POLL_MS = 1000;
+  var positionsInFlight = false;
+
+  function pollPositions() {
+    if (positionsInFlight) {
+      setTimeout(pollPositions, POSITIONS_POLL_MS);
+      return;
+    }
+    positionsInFlight = true;
+    fetch("/api/positions")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.live && data.sessionUid === lastSessionUid && Array.isArray(data.positions)) {
+          ingestPositions(data.positions, performance.now());
+        }
+      })
+      .catch(function () {})
+      .then(function () {
+        positionsInFlight = false;
+        setTimeout(pollPositions, POSITIONS_POLL_MS);
+      });
   }
 
   function renderLeaderboard(data) {
@@ -537,11 +773,13 @@ const SCRIPT = `
       rows += '<tr class="' + (retired ? "retired" : "") + '">' +
         '<td class="pos">' + (d.position != null ? d.position : "—") + '</td>' +
         '<td><div class="driver-cell"><span class="team-bar" style="background:' + teamColor(d.team_name) + '"></span>' +
+          teamLogoImg(d.team_name) +
           '<span class="driver-name">' + escapeHtml(d.driver_name) + '</span>' +
+          '<span class="driver-code">' + escapeHtml(driverCode(d.driver_name)) + '</span>' +
           '<span class="num-tag">#' + d.race_number + '</span></div></td>' +
         '<td class="mono">' + formatGap(d.gap_to_leader_ms) + '</td>' +
-        '<td class="mono">' + formatGap(d.gap_to_car_ahead_ms) + '</td>' +
-        '<td class="mono ' + lapClass + '">' + formatLapTime(d.last_lap_time_ms) + '</td>' +
+        '<td class="mono col-int">' + formatGap(d.gap_to_car_ahead_ms) + '</td>' +
+        '<td class="mono col-lastlap ' + lapClass + '">' + formatLapTime(d.last_lap_time_ms) + '</td>' +
         '<td><span class="tyre ' + tyreClass(d.visual_tyre_compound) + '">' + tyreLetter(d.visual_tyre_compound) +
           '</span> <span class="mono">' + (d.tyres_age_laps != null ? d.tyres_age_laps : "—") + '</span></td>' +
         '<td>' + badges + '</td>' +
@@ -550,9 +788,9 @@ const SCRIPT = `
 
     return '<div class="panel">' +
       '<h2>Leaderboard</h2>' +
-      '<table class="board"><thead><tr>' +
-      '<th>Pos</th><th>Driver</th><th>Gap</th><th>Int</th><th>Last Lap</th><th>Tyre</th><th></th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div class="board-wrap"><table class="board"><thead><tr>' +
+      '<th>Pos</th><th>Driver</th><th>Gap</th><th class="col-int">Int</th><th class="col-lastlap">Last Lap</th><th>Tyre</th><th></th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '</div>';
   }
 
@@ -561,19 +799,24 @@ const SCRIPT = `
       return '<div class="panel feed"><h2>Race Director</h2><div class="feed-empty">No events yet.</div></div>';
     }
     var items = feed.map(function (item) {
-      return '<li><span class="feed-dot ' + item.kind + '"></span>' +
+      return '<li><span class="feed-icon ' + item.kind + '">' + (ICONS[item.icon] || "") + '</span>' +
         '<span class="feed-time">' + formatClock(item.sessionTime) + '</span>' +
-        '<span>' + escapeHtml(item.message) + '</span></li>';
+        '<span class="feed-message">' + escapeHtml(item.message) + '</span></li>';
     }).join("");
     return '<div class="panel feed"><h2>Race Director</h2><ul class="feed-list">' + items + '</ul></div>';
   }
 
   var lastSessionUid = null;
+  var clockAnchor = null;
 
   function render(data) {
     if (!data.live || !data.session) {
       app.innerHTML = emptyState();
       lastSessionUid = null;
+      clockAnchor = null;
+      positionState = {};
+      driverMeta = {};
+      trackLength = null;
       return;
     }
 
@@ -589,6 +832,20 @@ const SCRIPT = `
           '</div>' +
         '</div>';
       lastSessionUid = data.session.session_uid;
+      positionState = {};
+    }
+
+    driverMeta = {};
+    data.drivers.forEach(function (d) {
+      driverMeta[d.user_id] = { race_number: d.race_number, team_name: d.team_name, driver_name: d.driver_name };
+    });
+    trackLength = data.track ? data.track.track_length : null;
+    ingestPositions(data.drivers, performance.now());
+
+    if (data.timeline && data.timeline.session_time_left != null) {
+      clockAnchor = { valueSec: data.timeline.session_time_left, atMs: Date.now(), paused: !!data.timeline.game_paused };
+    } else {
+      clockAnchor = null;
     }
 
     document.getElementById("header").innerHTML = renderHeader(data);
@@ -597,10 +854,18 @@ const SCRIPT = `
     document.getElementById("feed").innerHTML = renderFeed(data.feed);
 
     var mapContainer = document.getElementById("map");
-    ensureTrackMap(mapContainer, data.track).then(function () {
-      renderDots(mapContainer, data.drivers, data.track);
-    });
+    ensureTrackMap(mapContainer, data.track).then(renderDots);
   }
+
+  // render() rewrites #header wholesale each poll, which would destroy a
+  // cached node — re-resolve #clock by id on every tick instead.
+  setInterval(function () {
+    if (!clockAnchor || clockAnchor.paused) return;
+    var el = document.getElementById("clock");
+    if (!el) return;
+    var elapsed = (Date.now() - clockAnchor.atMs) / 1000;
+    el.textContent = formatClock(Math.max(0, clockAnchor.valueSec - elapsed));
+  }, 250);
 
   function poll() {
     fetch("/api/live")
@@ -613,5 +878,7 @@ const SCRIPT = `
   }
 
   poll();
+  pollPositions();
+  rafId = requestAnimationFrame(tickMotion);
 })();
 `;

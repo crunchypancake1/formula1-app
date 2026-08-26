@@ -8,6 +8,7 @@ import { buildFeed, fastestLapEvents, penaltyEvents, raceControlEvents, retireme
 import { roster } from "./queries/entries";
 import { liveDrivers } from "./queries/live";
 import { availableTyreSets, personalDamage, personalFrame } from "./queries/personal";
+import { livePositions } from "./queries/positions";
 import { latestSession } from "./queries/sessions";
 import { latestTimeline } from "./queries/timeline";
 import { trackById } from "./queries/tracks";
@@ -64,6 +65,26 @@ app.get("/api/live", async (c) => {
       feed: buildFeed(raceControl, penalties, retirements, fastestLaps),
       you,
     });
+  } catch (e) {
+    console.error(e);
+    return c.json({ live: false, error: e instanceof Error ? e.message : String(e) }, 503);
+  } finally {
+    c.executionCtx.waitUntil(sql.end());
+  }
+});
+
+app.get("/api/positions", async (c) => {
+  const sql = connect(c.env);
+  try {
+    const session = await latestSession(sql);
+    if (!session) return c.json({ live: false });
+
+    const timeline = await latestTimeline(sql, session.session_uid);
+    const live = timeline !== null && Date.now() - timeline.timestamp.getTime() <= LIVE_THRESHOLD_MS;
+    if (!live) return c.json({ live: false });
+
+    const positions = await livePositions(sql, session.session_uid);
+    return c.json({ live: true, sessionUid: session.session_uid, positions });
   } catch (e) {
     console.error(e);
     return c.json({ live: false, error: e instanceof Error ? e.message : String(e) }, 503);

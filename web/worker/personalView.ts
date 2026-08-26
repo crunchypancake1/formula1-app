@@ -9,6 +9,9 @@ export function renderPersonalView(): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0a0d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/images/logo.png">
 <title>F1 My Race</title>
 <style>${STYLES}</style>
 </head>
@@ -83,6 +86,7 @@ body {
 .identity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; }
 .identity-left { display: flex; align-items: center; gap: 0.75rem; }
 .identity-left .team-bar { width: 5px; height: 2.2rem; border-radius: 3px; }
+.identity-left .team-logo { width: 2rem; height: 2rem; object-fit: contain; }
 .identity-name { font-size: 1.3rem; font-weight: 700; }
 .identity-sub { color: var(--text-dim); font-size: 0.85rem; }
 .identity-stats { display: flex; gap: 1.5rem; }
@@ -127,6 +131,12 @@ table.tyres tr.fitted td:first-child { font-weight: 700; }
 .withheld { color: var(--text-dim); font-size: 0.85rem; }
 .withheld .hint { display: block; margin-top: 0.25rem; font-size: 0.78rem; }
 .waiting { color: var(--text-dim); font-size: 0.85rem; }
+
+@media (max-width: 480px) {
+  .view { padding: 0.75rem 0.6rem 2rem; }
+  table.tyres th.col-delta, table.tyres td.col-delta { display: none; }
+  .back-link { min-height: 44px; display: inline-flex; align-items: center; }
+}
 `;
 
 const SCRIPT = `
@@ -141,10 +151,26 @@ const SCRIPT = `
     AUDI: "--audi", CADILLAC: "--cadillac"
   };
 
+  var TEAM_LOGO_SLUGS = {
+    MERCEDES: "mercedes", FERRARI: "ferrari", RED_BULL_RACING: "red-bull-racing",
+    WILLIAMS: "williams", ASTON_MARTIN: "aston-martin", ALPINE: "alpine",
+    RB: "rb", HAAS: "haas", MCLAREN: "mclaren", SAUBER: "sauber",
+    AUDI: "audi", CADILLAC: "cadillac"
+  };
+
+  function teamBase(teamName) {
+    return String(teamName || "").replace(/_\\d+$/, "");
+  }
+
   function teamColor(teamName) {
-    var base = String(teamName || "").replace(/_\\d+$/, "");
-    var v = TEAM_COLOR_VARS[base];
+    var v = TEAM_COLOR_VARS[teamBase(teamName)];
     return v ? "var(" + v + ")" : "var(--team-fallback)";
+  }
+
+  function teamLogoImg(teamName) {
+    var slug = TEAM_LOGO_SLUGS[teamBase(teamName)];
+    if (!slug) return "";
+    return '<img class="team-logo" src="/images/team-logos/' + slug + '.png" loading="lazy" alt="" onerror="this.style.display=\\'none\\'">';
   }
 
   function parseMs(v) {
@@ -219,10 +245,11 @@ const SCRIPT = `
         " / " + totalLaps + '</div><div class="label">Lap</div></div>';
     }
     if (tl && tl.session_time_left != null) {
-      stats += '<div class="stat"><div class="value">' + formatClock(tl.session_time_left) + '</div><div class="label">Remaining</div></div>';
+      stats += '<div class="stat"><div class="value" id="clock">' + formatClock(tl.session_time_left) + '</div><div class="label">Remaining</div></div>';
     }
     return '<div class="panel identity">' +
       '<div class="identity-left"><span class="team-bar" style="background:' + teamColor(f.team_name) + '"></span>' +
+      teamLogoImg(f.team_name) +
       '<div><div class="identity-name">P' + (f.position != null ? f.position : "—") + ' · ' + escapeHtml(f.driver_name) +
       ' #' + f.race_number + '</div><div class="identity-sub">' + escapeHtml(f.team_display_name) + '</div></div></div>' +
       '<div class="identity-stats">' + stats + '</div>' +
@@ -284,12 +311,12 @@ const SCRIPT = `
         '<td><span class="tyre ' + tyreClass(t.visual_compound) + '">' + tyreLetter(t.visual_compound) + '</span></td>' +
         '<td class="mono">' + t.wear + '%</td>' +
         '<td class="mono">' + (t.usable_life - t.wear) + ' laps</td>' +
-        '<td class="mono">' + (t.lap_delta_time_ms > 0 ? "+" : "") + (t.lap_delta_time_ms / 1000).toFixed(2) + 's</td>' +
+        '<td class="mono col-delta">' + (t.lap_delta_time_ms > 0 ? "+" : "") + (t.lap_delta_time_ms / 1000).toFixed(2) + 's</td>' +
         '<td>' + (t.fitted ? "Fitted" : "") + '</td>' +
       '</tr>';
     }).join("");
     return '<div class="panel"><h2>Available Tyre Sets (lap ' + data.tyreSets[0].lap_number + ')</h2>' +
-      '<table class="tyres"><thead><tr><th>Tyre</th><th>Wear</th><th>Life Left</th><th>Delta</th><th></th></tr></thead>' +
+      '<table class="tyres"><thead><tr><th>Tyre</th><th>Wear</th><th>Life Left</th><th class="col-delta">Delta</th><th></th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table></div>';
   }
 
@@ -313,15 +340,19 @@ const SCRIPT = `
     '</div></div>';
   }
 
+  var clockAnchor = null;
+
   function render(data) {
-    if (!data.live) {
-      app.innerHTML = notLive();
+    if (!data.live || !data.frame) {
+      app.innerHTML = data.live ? noDriver() : notLive();
+      clockAnchor = null;
       return;
     }
-    if (!data.frame) {
-      app.innerHTML = noDriver();
-      return;
-    }
+
+    var tl = data.timeline;
+    clockAnchor = tl && tl.session_time_left != null
+      ? { valueSec: tl.session_time_left, atMs: Date.now(), paused: !!tl.game_paused }
+      : null;
 
     app.innerHTML = '<div class="view">' +
       renderIdentity(data) +
@@ -330,6 +361,16 @@ const SCRIPT = `
       renderTyresNow(data) +
     '</div>';
   }
+
+  // renderIdentity is rewritten wholesale each poll, which would destroy a
+  // cached node — re-resolve #clock by id on every tick instead.
+  setInterval(function () {
+    if (!clockAnchor || clockAnchor.paused) return;
+    var el = document.getElementById("clock");
+    if (!el) return;
+    var elapsed = (Date.now() - clockAnchor.atMs) / 1000;
+    el.textContent = formatClock(Math.max(0, clockAnchor.valueSec - elapsed));
+  }, 250);
 
   function poll() {
     fetch("/api/me")

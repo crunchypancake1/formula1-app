@@ -438,6 +438,22 @@ export interface LiveDriver
   visual_tyre_compound: VisualTyreCompound | null;
 }
 
+/**
+ * The fast `/api/positions` payload: just enough to interpolate car movement
+ * between polls, with no joins to identity/roster tables. The client already
+ * holds driver names/teams/race numbers from `/api/live`.
+ */
+export interface PositionRow {
+  user_id: number;
+  lap_distance: number | null;
+  /** km/h, per the game's CarTelemetryData.m_speed. */
+  speed: number | null;
+  position: number | null;
+  current_lap_num: number | null;
+  pit_status: number | null;
+  result_status: number | null;
+}
+
 // ---------------------------------------------------------------------------
 // telemetry — personal view (/me)
 // ---------------------------------------------------------------------------
@@ -548,8 +564,6 @@ export interface PenaltyEventRow {
   penalty_type: string;
   infringement_type: string;
   time_seconds: number | null;
-  lap_num: number | null;
-  places_gained: number | null;
 }
 
 /** telemetry.events_retirements joined to the driver. */

@@ -65,6 +65,11 @@ export function placeholderCard(
   return `${cardHeader(session, track, countdownUnix)}\n${status}`;
 }
 
+/** What the session channel shows between sessions. */
+export function idleCard(): string {
+  return "**No active session**";
+}
+
 /** Practice card: best lap and sector summary, since there is no classification for practice. */
 export function practiceCard(
   session: SessionRow,

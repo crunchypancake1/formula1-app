@@ -107,16 +107,17 @@ listed if the database schema is stale.
 ### Bot Discord session cards
 
 `formula1-bot` runs two Cron Triggers (`bot/wrangler.jsonc`'s
-`triggers.crons`): `* * * * *` posts and finalizes race-weekend session cards,
+`triggers.crons`): `* * * * *` posts and finalizes session cards,
 registers slash commands, and snapshots the guild roster to KV every minute;
 `0 * * * *` reconciles team roles once an hour (`src/index.ts`'s `scheduled()`
 branches on `event.cron` to tell them apart). It needs:
 
 - `DISCORD_GUILD_ID` (`vars` in `bot/wrangler.jsonc`) — the target server's id.
-- `DISCORD_CHANNEL_NAME` (`vars`, defaults to `active-session`) — the channel
-  the bot creates/reuses for the current weekend.
-- `DISCORD_ARCHIVE_CATEGORY_ID` (optional `vars`, unset by default) — a
-  category to move a weekend's channel into once archived.
+- `DISCORD_CHANNEL_NAME` (`vars`, defaults to `active-session`) — the one
+  persistent channel the bot reuses for every session. Its id is cached in
+  `BOT_STATE` (`channel:v1`); delete that key to make the bot re-adopt a channel
+  by name. Other text channels with that name, and old `archive-<track>-<date>`
+  channels, are deleted 20 per tick.
 - `DISCORD_BOT_TOKEN` — the first binding against the shared Secrets Store
   (`d947ac5bb8ef4800ac46fc59128a1a09`, see the table above). Create it once
   with `npx wrangler secrets-store secret create <store-id> --name
@@ -133,12 +134,13 @@ branches on `event.cron` to tell them apart). It needs:
 - `BOT_STATE` — the KV namespace above. Holds the fingerprint of the
   last-registered command set (`bot/src/discord/commands.ts`) and the guild
   roster snapshot (`bot/src/discord/memberStore.ts`, key `members:v1`) that
-  `formula1-auth` also reads to check membership at login — see below. Team
+  `formula1-auth` also reads to check membership at login — see below — and
+  the session channel id (`bot/src/discord/channelStore.ts`). Team
   roles are **not** cached here: `bot/src/discord/roleStore.ts` re-lists the
   guild live on every hourly reconciliation, since `GET` on the role list is
   cheap and roles change only when someone edits the guild by hand. Deleting
   the namespace's contents just makes the next tick rebuild the command
-  fingerprint and roster.
+  fingerprint and roster and re-adopt the session channel.
 
 `Manage Roles` is what lets the bot create the per-team roles, and the bot's
 own highest role has to sit **above** the roles it manages in the guild's role

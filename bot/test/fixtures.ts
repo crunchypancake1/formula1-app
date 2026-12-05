@@ -1,6 +1,5 @@
 import type {
   DiscordSessionMessageRow,
-  DiscordWeekendRow,
   QualifyingClassificationRow,
   RaceClassificationRow,
   RosterEntry,
@@ -182,16 +181,6 @@ export function trackRow(overrides: Partial<TrackRow> = {}): TrackRow {
   } as TrackRow;
 }
 
-export function discordWeekendRow(overrides: Partial<DiscordWeekendRow> = {}): DiscordWeekendRow {
-  return {
-    weekend_link: "weekend-1",
-    channel_id: "channel-1",
-    archived: false,
-    created_at: new Date("2026-08-19T18:00:00Z"),
-    ...overrides,
-  };
-}
-
 export function discordSessionMessageRow(
   overrides: Partial<DiscordSessionMessageRow> = {}
 ): DiscordSessionMessageRow {
@@ -199,7 +188,8 @@ export function discordSessionMessageRow(
     session_uid: "1000000000000000001",
     channel_id: "channel-1",
     message_id: "message-1",
-    finalized: false,
+    finalized_at: null,
+    cleared: false,
     created_at: new Date("2026-08-19T18:00:00Z"),
     ...overrides,
   };

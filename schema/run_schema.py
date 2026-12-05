@@ -53,7 +53,6 @@ SCHEMA_EXECUTION_ORDER = {
         "lobby_info.sql",
     ],
     "bot": [
-        "discord_weekends.sql",
         "discord_session_messages.sql",
     ],
 }

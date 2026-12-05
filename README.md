@@ -61,7 +61,7 @@ The parts that took actual thought:
 VPC service + Hyperdrive, sharing typed row models and queries from
 `packages/db`. The dashboard renders a live leaderboard, track map, and
 race-director feed off a polling endpoint; the bot posts and finalizes a card
-per session into a per-weekend Discord channel on a one-minute cron, and serves
+per live session into a single `active-session` Discord channel on a one-minute cron, and serves
 slash commands over signed interaction webhooks. `auth/` is a small OIDC
 provider that lets Cloudflare Access authenticate visitors against Discord
 guild membership — it touches no telemetry data.

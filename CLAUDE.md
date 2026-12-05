@@ -194,8 +194,7 @@ patch outright — an integer column stores anything the game sends.
 
 `schema/run_schema.py` applies `.sql` files in explicit FK-dependency order
 (`SCHEMA_EXECUTION_ORDER`) — `identity.*` first, then `telemetry.*`, then
-`bot.*` (the bot's Discord bookkeeping: `discord_weekends`,
-`discord_session_messages`). When adding a table with a new FK dependency, add
+`bot.*` (the bot's Discord bookkeeping: `discord_session_messages`). When adding a table with a new FK dependency, add
 it to that list in dependency order, don't rely on filename sorting.
 
 No database has been deployed yet, so **there is no migration path and none is
@@ -283,12 +282,17 @@ cron tick re-registers the set with Discord whenever its hash changes, and
 `deferred: true`**: Discord fails an interaction with no response inside 3s,
 which Hyperdrive-over-tunnel does not reliably beat.
 
-**Discord bookkeeping lives in KV (`BOT_STATE`), not Postgres** — the team-role
-map (`discord/roleStore.ts`) and the registered-command fingerprint
-(`discord/commands.ts`). It is small, slow-moving, and unrelated to telemetry;
-clearing the namespace just makes the next tick rebuild both. The per-weekend
-channel and message ids do belong in Postgres (`bot.*`), since they join against
-sessions.
+**Discord bookkeeping lives in KV (`BOT_STATE`), not Postgres** — the
+registered-command fingerprint (`discord/commands.ts`), the guild roster
+(`discord/memberStore.ts`) and the session channel id (`discord/channelStore.ts`).
+It is small, slow-moving, and unrelated to telemetry; clearing the namespace just
+makes the next tick rebuild them. Session-card message ids do belong in Postgres
+(`bot.discord_session_messages`), since they join against sessions.
+
+The bot owns one persistent `active-session` channel. A live session clears it
+and posts that session's card; the card is finalized when the session ends, and
+five minutes later the channel is cleared again to a "No active session"
+message. Race history is shown elsewhere, so nothing is archived in Discord.
 
 The cron tick runs each piece through `step()`, which logs a failure instead of
 propagating it. The pieces are independent, and one try/catch around the whole

@@ -1,21 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  readActiveWeekend,
   readPendingSessionMessages,
   readSessionMessage,
 } from "../../src/queries/discordState";
-import { discordSessionMessageRow, discordWeekendRow } from "../fixtures";
-
-describe("readActiveWeekend", () => {
-  it("returns the not-yet-archived weekend", async () => {
-    const weekend = await readActiveWeekend(async () => [discordWeekendRow()]);
-    expect(weekend?.weekend_link).toBe("weekend-1");
-  });
-
-  it("returns null when no weekend is tracked", async () => {
-    expect(await readActiveWeekend(async () => [])).toBeNull();
-  });
-});
+import { discordSessionMessageRow } from "../fixtures";
 
 describe("readSessionMessage", () => {
   it("returns the tracked message for a session", async () => {

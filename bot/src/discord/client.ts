@@ -34,8 +34,8 @@ export interface DiscordMember {
   joined_at: string;
 }
 
-class DiscordApiError extends Error {
-  constructor(method: string, path: string, status: number, body: string) {
+export class DiscordApiError extends Error {
+  constructor(method: string, path: string, readonly status: number, body: string) {
     super(`Discord API ${method} ${path} -> ${status}: ${body}`);
   }
 }
@@ -75,23 +75,48 @@ export function createChannel(
   });
 }
 
-/** Text channels only, so a same-named voice channel or category is never mistaken for one. */
-export async function findTextChannel(
-  token: string,
-  guildId: string,
-  name: string
-): Promise<DiscordChannel | null> {
-  const channels = await discordFetch<DiscordChannel[]>(token, "GET", `/guilds/${guildId}/channels`);
-  return channels.find((c) => c.type === GUILD_TEXT_CHANNEL_TYPE && c.name === name) ?? null;
+export function listChannels(token: string, guildId: string): Promise<DiscordChannel[]> {
+  return discordFetch<DiscordChannel[]>(token, "GET", `/guilds/${guildId}/channels`);
 }
 
-/** Rename and/or move a channel — used to turn `active-session` into an archive entry. */
-export function editChannel(
-  token: string,
-  channelId: string,
-  changes: { name?: string; parent_id?: string }
-): Promise<DiscordChannel> {
-  return discordFetch<DiscordChannel>(token, "PATCH", `/channels/${channelId}`, changes);
+export function deleteChannel(token: string, channelId: string): Promise<void> {
+  return discordFetch<void>(token, "DELETE", `/channels/${channelId}`);
+}
+
+/** Bulk delete rejects messages older than this, so those go one at a time. */
+const BULK_DELETE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000 - 60_000;
+const DISCORD_EPOCH_MS = 1420070400000n;
+const MAX_CLEAR_PAGES = 5;
+
+function snowflakeTime(id: string): number {
+  return Number((BigInt(id) >> 22n) + DISCORD_EPOCH_MS);
+}
+
+/** Deletes every message in the channel, up to `MAX_CLEAR_PAGES` pages of 100 per call. */
+export async function clearChannel(token: string, channelId: string): Promise<void> {
+  for (let page = 0; page < MAX_CLEAR_PAGES; page++) {
+    const messages = await discordFetch<DiscordMessage[]>(
+      token,
+      "GET",
+      `/channels/${channelId}/messages?limit=100`
+    );
+    if (messages.length === 0) return;
+
+    const cutoff = Date.now() - BULK_DELETE_MAX_AGE_MS;
+    const recent = messages.filter((m) => snowflakeTime(m.id) > cutoff).map((m) => m.id);
+    const old = messages.filter((m) => snowflakeTime(m.id) <= cutoff).map((m) => m.id);
+
+    if (recent.length >= 2) {
+      await discordFetch<void>(token, "POST", `/channels/${channelId}/messages/bulk-delete`, {
+        messages: recent,
+      });
+    } else {
+      old.push(...recent);
+    }
+    for (const id of old) {
+      await discordFetch<void>(token, "DELETE", `/channels/${channelId}/messages/${id}`);
+    }
+  }
 }
 
 export function listRoles(token: string, guildId: string): Promise<DiscordRole[]> {

@@ -19,12 +19,12 @@ export interface BotEnv extends Env {
   DISCORD_PUBLIC_KEY: string;
   /** Defaults to "active-session" if unset — see `wrangler.jsonc`. */
   DISCORD_CHANNEL_NAME: string;
-  DISCORD_ARCHIVE_CATEGORY_ID?: string;
   DISCORD_BOT_TOKEN: SecretsStoreSecret;
   /**
    * Small, slow-moving Discord bookkeeping that has no business in Postgres —
-   * the team-role map (`discord/roleStore.ts`) and the registered-command
-   * fingerprint (`discord/commands.ts`).
+   * the registered-command fingerprint (`discord/commands.ts`), the guild
+   * roster (`discord/memberStore.ts`) and the session channel id
+   * (`discord/channelStore.ts`).
    */
   BOT_STATE: KVNamespace;
 }

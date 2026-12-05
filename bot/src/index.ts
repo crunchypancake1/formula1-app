@@ -1,7 +1,12 @@
 import { Hono } from "hono";
 import { checkSchema, connect, schemaMarkerColumns, type SessionRow, type Sql } from "@f1/db";
-import { editChannel, createChannel, editMessage, findTextChannel, postMessage } from "./discord/client";
-import { finalCardFor, placeholderCard } from "./discord/cards";
+import { clearChannel, DiscordApiError, editMessage, postMessage } from "./discord/client";
+import { finalCardFor, idleCard, placeholderCard } from "./discord/cards";
+import {
+  cleanupLeftoverChannels,
+  ensureSessionChannel,
+  forgetSessionChannel,
+} from "./discord/channelStore";
 import { COMMANDS, COMPONENTS, ensureCommands } from "./discord/commands";
 import { dispatchEvent, type WebhookEvent } from "./discord/events";
 import { dispatchInteraction, type Interaction } from "./discord/interactions";
@@ -10,17 +15,16 @@ import { ensureTeamRoles } from "./discord/roleStore";
 import { verifyRequestHeaders } from "./discord/verify";
 import type { BotEnv } from "./env";
 import {
-  activeWeekend,
-  archiveWeekend,
   finalizeSessionMessage,
+  idleDue,
   insertSessionMessage,
-  insertWeekend,
+  markFinishedCleared,
   pendingSessionMessages,
   sessionMessage,
 } from "./queries/discordState";
 import { sessionBests } from "./queries/laps";
 import { qualifyingClassification, raceClassification } from "./queries/results";
-import { latestSession, latestSessionInWeekend, sessionByUid } from "./queries/sessions";
+import { latestSession, sessionByUid } from "./queries/sessions";
 import { latestTimeline } from "./queries/timeline";
 import { trackById } from "./queries/tracks";
 
@@ -89,64 +93,11 @@ app.get("/bot/health", async (c) => {
  */
 const STALE_THRESHOLD_MS = 60_000;
 
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
 /**
- * Renames the outgoing weekend's channel into an archive entry (optionally
- * moving it under an archive category) rather than deleting it — every
- * session card already posted there stays reachable.
- */
-async function archivePreviousWeekend(
-  sql: Sql,
-  env: BotEnv,
-  token: string,
-  weekend: { weekend_link: string; channel_id: string }
-): Promise<void> {
-  const lastSession = await latestSessionInWeekend(sql, weekend.weekend_link);
-  const track = lastSession ? await trackById(sql, lastSession.track_id) : null;
-  const dateStr = lastSession
-    ? lastSession.session_start_utc.toISOString().slice(0, 10)
-    : "unknown";
-  const name = `archive-${track ? slugify(track.name) : "weekend"}-${dateStr}`.slice(0, 100);
-
-  await editChannel(token, weekend.channel_id, { name, parent_id: env.DISCORD_ARCHIVE_CATEGORY_ID });
-  await archiveWeekend(sql, weekend.weekend_link);
-}
-
-/** Ensures the latest session's weekend has a live `active-session` channel, archiving the last one if it changed. */
-async function ensureWeekendChannel(
-  sql: Sql,
-  env: BotEnv,
-  token: string,
-  session: SessionRow
-): Promise<string> {
-  const active = await activeWeekend(sql);
-  if (active && active.weekend_link === session.weekend_link) {
-    return active.channel_id;
-  }
-
-  if (active) {
-    await archivePreviousWeekend(sql, env, token, active);
-  }
-
-  // Reuse a leftover channel: one whose insertWeekend failed would otherwise be recreated every tick.
-  const name = env.DISCORD_CHANNEL_NAME || "active-session";
-  const channel =
-    (await findTextChannel(token, env.DISCORD_GUILD_ID, name)) ??
-    (await createChannel(token, env.DISCORD_GUILD_ID, name));
-  await insertWeekend(sql, session.weekend_link, channel.id);
-  return channel.id;
-}
-
-/**
- * Posts the session's placeholder card the first time it is seen. Non-race
- * sessions get a Discord-native countdown seeded from `session_time_left` at
- * post time; races never do, since they are not time-bounded the same way.
+ * Clears the channel and posts the session's placeholder card the first time
+ * a live session is seen. Non-race sessions get a Discord-native countdown
+ * seeded from `session_time_left` at post time; races never do, since they
+ * are not time-bounded the same way.
  */
 async function ensurePlaceholderCard(
   sql: Sql,
@@ -154,8 +105,8 @@ async function ensurePlaceholderCard(
   session: SessionRow,
   channelId: string
 ): Promise<void> {
-  const existing = await sessionMessage(sql, session.session_uid);
-  if (existing) return;
+  if (await sessionMessage(sql, session.session_uid)) return;
+  if (await isSessionDone(sql, session)) return;
 
   const track = await trackById(sql, session.track_id);
   const isRace = session.session_type.includes("RACE");
@@ -164,21 +115,16 @@ async function ensurePlaceholderCard(
     ? Math.round(Date.now() / 1000 + timeline.session_time_left)
     : null;
 
-  const content = placeholderCard(session, track, countdownUnix);
-  const message = await postMessage(token, channelId, content);
+  await clearChannel(token, channelId);
+  await markFinishedCleared(sql);
+  const message = await postMessage(token, channelId, placeholderCard(session, track, countdownUnix));
   await insertSessionMessage(sql, session.session_uid, channelId, message.id);
 }
 
-/** A tracked session is done once a newer one in the same weekend exists, or its timeline stalls. */
+/** A session is done once a newer one exists, or its timeline stalls. */
 async function isSessionDone(sql: Sql, session: SessionRow): Promise<boolean> {
   const latest = await latestSession(sql);
-  if (
-    latest &&
-    latest.session_uid !== session.session_uid &&
-    latest.weekend_link === session.weekend_link
-  ) {
-    return true;
-  }
+  if (latest && latest.session_uid !== session.session_uid) return true;
 
   const timeline = await latestTimeline(sql, session.session_uid);
   if (!timeline) return false;
@@ -205,7 +151,12 @@ async function finalizePendingCards(sql: Sql, token: string): Promise<void> {
     const track = await trackById(sql, session.track_id);
     const data = await finalResultData(sql, session);
     const content = finalCardFor(session, track, data);
-    await editMessage(token, row.channel_id, row.message_id, content);
+    try {
+      await editMessage(token, row.channel_id, row.message_id, content);
+    } catch (e) {
+      // The card was cleared or its channel deleted; there is nothing left to edit.
+      if (!(e instanceof DiscordApiError && e.status === 404)) throw e;
+    }
     await finalizeSessionMessage(sql, session.session_uid);
   }
 }
@@ -263,17 +214,55 @@ async function tick(env: BotEnv): Promise<void> {
     await syncMembers(env.BOT_STATE, token, env.DISCORD_GUILD_ID);
   });
 
+  const kv = env.BOT_STATE;
+  const guildId = env.DISCORD_GUILD_ID;
+  const channelName = env.DISCORD_CHANNEL_NAME || "active-session";
+
+  let channelId: string | null = null;
+  await step("sessionChannel", async () => {
+    const channel = await ensureSessionChannel(kv, token, guildId, channelName);
+    if (channel.adopted) {
+      await clearChannel(token, channel.id);
+      await postMessage(token, channel.id, idleCard());
+    }
+    channelId = channel.id;
+  });
+  if (!channelId) return;
+  const id: string = channelId;
+
+  await step("channelCleanup", () => cleanupLeftoverChannels(kv, token, guildId, channelName, id));
+
+  // A 404 on the session channel means someone deleted it; the next tick adopts or creates one.
+  const inChannel = (run: () => Promise<void>) => async () => {
+    try {
+      await run();
+    } catch (e) {
+      if (e instanceof DiscordApiError && e.status === 404) await forgetSessionChannel(kv);
+      throw e;
+    }
+  };
+
   const sql = connect(env);
   try {
-    await step("sessionCard", async () => {
-      const session = await latestSession(sql);
-      if (!session) return;
-
-      const channelId = await ensureWeekendChannel(sql, env, token, session);
-      await ensurePlaceholderCard(sql, token, session, channelId);
-    });
+    await step(
+      "sessionCard",
+      inChannel(async () => {
+        const session = await latestSession(sql);
+        if (session) await ensurePlaceholderCard(sql, token, session, id);
+      })
+    );
 
     await step("finalizeCards", () => finalizePendingCards(sql, token));
+
+    await step(
+      "idleChannel",
+      inChannel(async () => {
+        if (!(await idleDue(sql))) return;
+        await clearChannel(token, id);
+        await postMessage(token, id, idleCard());
+        await markFinishedCleared(sql);
+      })
+    );
   } finally {
     await sql.end();
   }

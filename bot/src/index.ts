@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { checkSchema, connect, schemaMarkerColumns, type SessionRow, type Sql } from "@f1/db";
-import { editChannel, createChannel, editMessage, postMessage } from "./discord/client";
+import { editChannel, createChannel, editMessage, findTextChannel, postMessage } from "./discord/client";
 import { finalCardFor, placeholderCard } from "./discord/cards";
 import { COMMANDS, COMPONENTS, ensureCommands } from "./discord/commands";
 import { dispatchEvent, type WebhookEvent } from "./discord/events";
@@ -134,11 +134,11 @@ async function ensureWeekendChannel(
     await archivePreviousWeekend(sql, env, token, active);
   }
 
-  const channel = await createChannel(
-    token,
-    env.DISCORD_GUILD_ID,
-    env.DISCORD_CHANNEL_NAME || "active-session"
-  );
+  // Reuse a leftover channel: one whose insertWeekend failed would otherwise be recreated every tick.
+  const name = env.DISCORD_CHANNEL_NAME || "active-session";
+  const channel =
+    (await findTextChannel(token, env.DISCORD_GUILD_ID, name)) ??
+    (await createChannel(token, env.DISCORD_GUILD_ID, name));
   await insertWeekend(sql, session.weekend_link, channel.id);
   return channel.id;
 }

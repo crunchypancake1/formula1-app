@@ -13,6 +13,7 @@ const GUILD_TEXT_CHANNEL_TYPE = 0;
 export interface DiscordChannel {
   id: string;
   name: string;
+  type: number;
 }
 
 export interface DiscordMessage {
@@ -72,6 +73,16 @@ export function createChannel(
     type: GUILD_TEXT_CHANNEL_TYPE,
     parent_id: parentId ?? null,
   });
+}
+
+/** Text channels only, so a same-named voice channel or category is never mistaken for one. */
+export async function findTextChannel(
+  token: string,
+  guildId: string,
+  name: string
+): Promise<DiscordChannel | null> {
+  const channels = await discordFetch<DiscordChannel[]>(token, "GET", `/guilds/${guildId}/channels`);
+  return channels.find((c) => c.type === GUILD_TEXT_CHANNEL_TYPE && c.name === name) ?? null;
 }
 
 /** Rename and/or move a channel — used to turn `active-session` into an archive entry. */

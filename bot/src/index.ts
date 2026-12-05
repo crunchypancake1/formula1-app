@@ -220,7 +220,9 @@ async function step(name: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (e) {
-    console.error(`tick step "${name}" failed:`, e);
+    // Workers Logs drops the message line from a logged Error's stack, so name it explicitly.
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(`tick step "${name}" failed: ${message}`, e);
   }
 }
 

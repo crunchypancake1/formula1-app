@@ -13,6 +13,10 @@
 The tunnel predates this project and already has private network access to the
 database host. Nothing about it is managed here.
 
+`f1-postgres` targets `mediaserver.lan:7005`, resolved by the LAN router
+(`192.168.8.1`) through the tunnel. The host's address comes from DHCP, and a
+VPC service pinned to an IP breaks every Hyperdrive connection when it changes.
+
 Hyperdrive query caching is **disabled** — the live view polls for fresh
 telemetry frames and a cache would serve stale car positions.
 

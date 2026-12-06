@@ -113,7 +113,7 @@ app.get("/api/me", async (c) => {
       personalFrame(sql, session.session_uid, session.session_start_utc, resolved.userId),
       roster(sql, session.session_uid),
     ]);
-    if (!frame) return c.json({ live: true, frame: null });
+    if (!frame) return c.json({ live: true, frame: null, driverName: resolved.driverName });
 
     const telemetryPublic = sessionRoster.find((r) => r.user_id === resolved.userId)?.telemetry_public ?? false;
 

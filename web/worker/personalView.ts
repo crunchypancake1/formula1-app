@@ -342,9 +342,15 @@ const SCRIPT = `
 
   var clockAnchor = null;
 
+  function noFrameYet(name) {
+    return '<div class="empty"><h1>Waiting For ' + escapeHtml(name) + '</h1>' +
+      '<p>Your car shows up here once it is out on track — after lights out in a race.</p>' +
+      '<a href="/">Back to dashboard</a></div>';
+  }
+
   function render(data) {
     if (!data.live || !data.frame) {
-      app.innerHTML = data.live ? noDriver() : notLive();
+      app.innerHTML = !data.live ? notLive() : data.driverName ? noFrameYet(data.driverName) : noDriver();
       clockAnchor = null;
       return;
     }

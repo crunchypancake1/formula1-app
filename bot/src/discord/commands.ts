@@ -5,22 +5,11 @@
 
 import { finalCardFor, placeholderCard } from "./cards";
 import { currentApplicationId, putGuildCommands } from "./client";
-import type { CommandDefinition, ComponentDefinition, HandlerContext } from "./interactions";
-import { sessionBests } from "../queries/laps";
-import { qualifyingClassification, raceClassification } from "../queries/results";
+import type { CommandDefinition, ComponentDefinition } from "./interactions";
+import { resultDataFor } from "../queries/results";
 import { latestSession } from "../queries/sessions";
 import { latestTimeline } from "../queries/timeline";
 import { trackById } from "../queries/tracks";
-
-async function resultDataFor(ctx: HandlerContext, sessionUid: string, sessionType: string) {
-  if (sessionType.includes("RACE")) {
-    return { race: await raceClassification(ctx.sql, sessionUid) };
-  }
-  if (sessionType.includes("QUALIFYING") || sessionType.includes("SHOOTOUT")) {
-    return { qualifying: await qualifyingClassification(ctx.sql, sessionUid) };
-  }
-  return { bests: await sessionBests(ctx.sql, sessionUid) };
-}
 
 export const COMMANDS: CommandDefinition[] = [
   {
@@ -51,7 +40,7 @@ export const COMMANDS: CommandDefinition[] = [
       if (!session) return "No session has been recorded yet.";
 
       const track = await trackById(ctx.sql, session.track_id);
-      const data = await resultDataFor(ctx, session.session_uid, session.session_type);
+      const data = await resultDataFor(ctx.sql, session);
       return finalCardFor(session, track, data);
     },
   },

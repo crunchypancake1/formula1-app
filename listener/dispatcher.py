@@ -63,7 +63,25 @@ CAR_FRAME_PACKET_IDS: Set[int] = {0, 2, 6, 7, 10, 16}
 # Session-level event codes that don't require a user_map
 _SESSION_LEVEL_EVENT_CODES: Set[str] = {
     "SSTA", "SEND", "LGOT", "CHQF", "RDFL", "DRSE", "DRSD", "STLG", "SCAR", "FLBK", "BUTN",
+    "OVEN", "OVDI", "PMEN", "PMDI",
 }
+
+# Packets describing per-tick car state; dropped once a session has ended.
+_FRAME_PACKET_IDS: Set[int] = {0, 2, 6, 7, 10, 13, 16}
+
+# The game restarts m_sessionTime at the grid after a race's formation lap,
+# under the same session UID. A drop to below this from more than
+# _SESSION_TIME_RESET_DROP higher is that restart.
+_SESSION_TIME_RESET_CEILING = 5.0
+_SESSION_TIME_RESET_DROP = 1.0
+
+# Lap Data m_resultStatus values for a car still in the session (active, finished).
+_RUNNING_RESULT_STATUSES: Set[int] = {2, 3}
+# An RTMT for a car that is still running this long afterwards is spurious.
+_RETIREMENT_CONFIRM_WINDOW = 5.0
+
+# Lap Data m_driverStatus "in garage".
+_IN_GARAGE = 0
 
 # Safety car type 3 (formation lap) + event type 3 (resume race) is the game
 # telling us the formation lap is over.
@@ -120,11 +138,14 @@ class PacketDispatcher:
         # session_uid -> bool (True = race under way, or a non-race session)
         self._race_started: BoundedDict[str, bool] = BoundedDict(200)
         # Sessions where final classification (Packet 8) has been received.
-        # Tyre stints are only written from the bulk Session History update
-        # that the game sends after classification.
-        self._classification_received = BoundedSet(max_size=100)
         # (session_uid, user_id) -> last seen lap number, for lap completion detection
         self._last_lap_nums: BoundedDict[tuple, int] = BoundedDict(500)
+        # Sessions that have sent SEND; their frame packets are no longer recorded.
+        self._ended_sessions = BoundedSet(max_size=100)
+        # session_uid -> last header session_time, for formation-lap reset detection
+        self._last_session_times: BoundedDict[str, float] = BoundedDict(200)
+        # session_uid -> {car_index: RTMT packet} awaiting Lap Data confirmation
+        self._pending_retirements: BoundedDict[str, dict[int, Any]] = BoundedDict(200)
 
         self._frame_buffer = FrameBuffer(
             flush_callback=self._flush_frame,
@@ -203,8 +224,12 @@ class PacketDispatcher:
                             f"Excluding session {session_uid} (type={packet.session_type})"
                         )
                         return
+                    is_new = session_uid not in self._known_sessions
                     self._known_sessions.add(session_uid)
+                    self._observe_session_time(session_uid, header.session_time)
                     self._session_service.handle_session_packet(packet)
+                    if is_new and self._lobby_info_service:
+                        self._lobby_info_service.attach_to_session(session_uid)
                     # Non-race sessions are "started" from the first packet;
                     # races wait for lights out or the end of the formation lap.
                     if session_uid not in self._race_started:
@@ -228,6 +253,11 @@ class PacketDispatcher:
                     )
                     return
 
+                self._observe_session_time(session_uid, header.session_time)
+
+                if header.packet_id in _FRAME_PACKET_IDS and session_uid in self._ended_sessions:
+                    return
+
                 # Participants packet (4) — process immediately, builds user_map
                 if header.packet_id == 4:
                     packet = unpack_participants(header, body)
@@ -246,6 +276,8 @@ class PacketDispatcher:
                         self._events_service.handle_event_packet(packet, user_map)
                         if event_code == "SEND":
                             self._frame_buffer.flush_session(session_uid)
+                            self._ended_sessions.add(session_uid)
+                            self._drop_pending_retirements(session_uid)
                         elif event_code == "FLBK":
                             self._handle_flashback(session_uid, packet)
                         elif event_code == "LGOT":
@@ -263,6 +295,9 @@ class PacketDispatcher:
                         self._logger.debug(
                             f"Skipping event {event_code} for session {session_uid} — no user_map yet"
                         )
+                        return
+                    if event_code == "RTMT":
+                        self._hold_retirement(session_uid, packet)
                         return
                     self._events_service.handle_event_packet(packet, user_map)
                     return
@@ -297,7 +332,7 @@ class PacketDispatcher:
 
                 # Motion Ex packet (13) — player-only, written immediately (not buffered)
                 if header.packet_id == 13:
-                    if self._motion_ex_service is not None:
+                    if self._motion_ex_service is not None and self._race_started.get(session_uid, True):
                         packet = unpack_motion_ex(header, body)
                         self._motion_ex_service.write_motion_ex(
                             packet,
@@ -312,20 +347,13 @@ class PacketDispatcher:
                     self._final_classification_service.handle_final_classification_packet(
                         packet, user_map
                     )
-                    self._classification_received.add(session_uid)
-                    self._logger.info(
-                        "Final classification received for session %s — "
-                        "tyre stints will be captured from bulk session history update",
-                        session_uid,
-                    )
                     return
 
-                # Session History packet (11) — laps always, tyre stints only after classification
+                # Session History packet (11) — laps, bests and tyre stints
                 if header.packet_id == 11:
                     packet = unpack_session_history(header, body)
                     self._lap_history_service.handle_session_history_packet(packet, user_map)
-                    if session_uid in self._classification_received:
-                        self._lap_history_service.handle_tyre_stints(packet, user_map)
+                    self._lap_history_service.handle_tyre_stints(packet, user_map)
                     return
 
                 # Lap Positions packet (15) — race sessions only
@@ -350,6 +378,56 @@ class PacketDispatcher:
             except Exception as e:
                 self._logger.error(f"Error handling packet: {e}", exc_info=True)
 
+    def _observe_session_time(self, session_uid: str, session_time: float) -> None:
+        """Re-anchor the session when m_sessionTime restarts after the formation lap."""
+        last = self._last_session_times.get(session_uid)
+        self._last_session_times[session_uid] = session_time
+        if last is None:
+            return
+        if session_time < _SESSION_TIME_RESET_CEILING and last - session_time > _SESSION_TIME_RESET_DROP:
+            self._session_service.reanchor(session_uid, session_time)
+
+    def _hold_retirement(self, session_uid: str, packet) -> None:
+        """Park an RTMT until Lap Data shows whether the car really left the race."""
+        event = packet.event
+        if event is None:
+            return
+        pending = self._pending_retirements.get(session_uid)
+        if pending is None:
+            pending = {}
+            self._pending_retirements[session_uid] = pending
+        pending[event.vehicle_index] = packet
+
+    def _drop_pending_retirements(self, session_uid: str) -> None:
+        pending = self._pending_retirements.pop(session_uid, None)
+        if pending:
+            self._logger.info(
+                "Session %s ended with %d unconfirmed retirement(s) — discarded",
+                session_uid, len(pending),
+            )
+
+    def _resolve_pending_retirements(
+        self, session_uid: str, session_time: float, lap_data_list, user_map: dict[int, int],
+    ) -> None:
+        pending = self._pending_retirements.get(session_uid)
+        if not pending:
+            return
+        for car_index in list(pending):
+            packet = pending[car_index]
+            if car_index >= len(lap_data_list):
+                del pending[car_index]
+                continue
+            status = lap_data_list[car_index].result_status
+            if status not in _RUNNING_RESULT_STATUSES:
+                self._events_service.handle_event_packet(packet, user_map)
+                del pending[car_index]
+            elif session_time - packet.header.session_time >= _RETIREMENT_CONFIRM_WINDOW:
+                self._logger.info(
+                    "Session %s: ignoring RTMT for car %d (reason %d) — still running",
+                    session_uid, car_index, packet.event.reason,
+                )
+                del pending[car_index]
+
     def _mark_race_started(self, session_uid: str, reason: str) -> None:
         """Flip a race session out of formation-lap mode, once."""
         if self._race_started.get(session_uid):
@@ -372,6 +450,8 @@ class PacketDispatcher:
 
         rewind_to = event.flashback_session_time
         self._frame_buffer.discard_session(session_uid)
+        # A flashback is a deliberate rewind, not the post-formation restart.
+        self._last_session_times[session_uid] = rewind_to
 
         # The session anchor turns the DELETEs' session_time bound into a
         # `timestamp` bound as well, which is the frame hypertables'
@@ -484,6 +564,9 @@ class PacketDispatcher:
                 race_started=race_started,
             )
 
+        if lap_data_list:
+            self._resolve_pending_retirements(session_uid, session_time, lap_data_list, user_map)
+
         if lap_data_list and race_started:
             self._check_lap_completions(session_uid, user_map, lap_data_list)
 
@@ -499,8 +582,9 @@ class PacketDispatcher:
             if user_id is None:
                 continue
 
-            # Only count laps completed while actually driving (flying lap or on track).
-            if lap_data.driver_status not in (1, 4):
+            # Other players' cars report "in lap" for most of a race online, so
+            # only the garage is excluded.
+            if lap_data.driver_status == _IN_GARAGE:
                 continue
 
             key = (session_uid, user_id)

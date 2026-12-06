@@ -3,6 +3,7 @@ import {
   finalCardFor,
   placeholderCard,
   practiceCard,
+  provisionalRaceCard,
   qualifyingCard,
   raceCard,
 } from "../../src/discord/cards";
@@ -92,6 +93,29 @@ describe("raceCard", () => {
     ];
     const card = raceCard(sessionRow({ session_type: "RACE" }), trackRow(), results);
     expect(card).toContain("+10.500");
+  });
+});
+
+describe("provisionalRaceCard", () => {
+  const base = { discord_id: null, best_lap_time_ms: null };
+  const results = [
+    { ...base, user_id: 1, driver_name: "Leader", position: 1, num_laps: 40, result_status: "ACTIVE" as const, gap_to_leader_ms: 0 },
+    { ...base, user_id: 2, driver_name: "Close", position: 2, num_laps: 40, result_status: "ACTIVE" as const, gap_to_leader_ms: 2345 },
+    { ...base, user_id: 3, driver_name: "Lapped", position: 3, num_laps: 38, result_status: "ACTIVE" as const, gap_to_leader_ms: 90000 },
+    { ...base, user_id: 4, driver_name: "Crashed", position: 4, num_laps: 12, result_status: "RETIRED" as const, gap_to_leader_ms: null },
+  ];
+
+  it("marks the card provisional and shows gaps, laps down and stopped cars", () => {
+    const card = provisionalRaceCard(sessionRow({ session_type: "RACE" }), trackRow(), results);
+    expect(card).toContain("Provisional");
+    expect(card).toContain("+2.345");
+    expect(card).toContain("+2 laps");
+    expect(card).toContain("Crashed — Retired");
+  });
+
+  it("is what finalCardFor renders when there is no classification", () => {
+    const card = finalCardFor(sessionRow({ session_type: "RACE" }), trackRow(), { provisional: results });
+    expect(card).toContain("Provisional");
   });
 });
 

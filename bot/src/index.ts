@@ -22,8 +22,7 @@ import {
   pendingSessionMessages,
   sessionMessage,
 } from "./queries/discordState";
-import { sessionBests } from "./queries/laps";
-import { qualifyingClassification, raceClassification } from "./queries/results";
+import { resultDataFor } from "./queries/results";
 import { latestSession, sessionByUid } from "./queries/sessions";
 import { latestTimeline } from "./queries/timeline";
 import { trackById } from "./queries/tracks";
@@ -131,16 +130,6 @@ async function isSessionDone(sql: Sql, session: SessionRow): Promise<boolean> {
   return Date.now() - timeline.timestamp.getTime() > STALE_THRESHOLD_MS;
 }
 
-async function finalResultData(sql: Sql, session: SessionRow) {
-  if (session.session_type.includes("RACE")) {
-    return { race: await raceClassification(sql, session.session_uid) };
-  }
-  if (session.session_type.includes("QUALIFYING") || session.session_type.includes("SHOOTOUT")) {
-    return { qualifying: await qualifyingClassification(sql, session.session_uid) };
-  }
-  return { bests: await sessionBests(sql, session.session_uid) };
-}
-
 /** Finalizes every tracked-but-unfinalized card whose session has actually ended. */
 async function finalizePendingCards(sql: Sql, token: string): Promise<void> {
   const pending = await pendingSessionMessages(sql);
@@ -149,7 +138,7 @@ async function finalizePendingCards(sql: Sql, token: string): Promise<void> {
     if (!session || !(await isSessionDone(sql, session))) continue;
 
     const track = await trackById(sql, session.track_id);
-    const data = await finalResultData(sql, session);
+    const data = await resultDataFor(sql, session);
     const content = finalCardFor(session, track, data);
     try {
       await editMessage(token, row.channel_id, row.message_id, content);

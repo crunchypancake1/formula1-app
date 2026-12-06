@@ -10,11 +10,17 @@ from packets import LobbyInfoPacket
 
 
 class LobbyInfoService:
-    """Processes lobby info packets and persists player snapshots."""
+    """
+    Keeps the latest lobby roster and records it against the session that follows.
+
+    Lobby packets carry no session UID (it is 0 while in a lobby), so a snapshot
+    only means something once the session it led into is known.
+    """
 
     def __init__(self, repo: LobbyInfoRepository, logger: Optional[logging.Logger] = None):
         self._repo = repo
         self._logger = logger or logging.getLogger(__name__)
+        self._latest: Optional[tuple[list[dict], int]] = None
 
     def handle_lobby_info_packet(self, packet: LobbyInfoPacket):
         """Snapshot the lobby roster.
@@ -23,7 +29,6 @@ class LobbyInfoService:
         which case it is their platform gamertag — show_online_names says which
         of the two you are looking at.
         """
-        session_uid = str(packet.header.session_uid)
         active_players = packet.lobby_players[:packet.num_players]
 
         players = [
@@ -42,4 +47,12 @@ class LobbyInfoService:
             for p in active_players
         ]
 
-        self._repo.upsert(session_uid, players, packet.num_players)
+        self._latest = (players, packet.num_players)
+
+    def attach_to_session(self, session_uid: str) -> None:
+        """Record the cached lobby roster under a session that has just started."""
+        if self._latest is None:
+            return
+        players, num_players = self._latest
+        self._repo.upsert(session_uid, players, num_players)
+        self._latest = None

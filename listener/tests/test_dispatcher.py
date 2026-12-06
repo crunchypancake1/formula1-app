@@ -270,9 +270,9 @@ class TestSessionLevelEventsBypassUserMap:
         assert race_control_repo.call_count("insert") >= 1
 
 
-class TestClassificationMarksSession:
-    def test_classification_marks_session(self):
-        dispatcher, *_ = _make_dispatcher()
+class TestClassificationIsWritten:
+    def test_classification_is_written(self):
+        dispatcher, *_, final_classification_repo = _make_dispatcher()
         _send_session(dispatcher)
         _send_participants(dispatcher)
         data = build_final_classification_packet(
@@ -281,7 +281,7 @@ class TestClassificationMarksSession:
             frame_id=100,
         )
         dispatcher.handle_packet(data)
-        assert str(SESSION_UID) in dispatcher._classification_received
+        assert final_classification_repo.calls
 
 
 class TestInvalidHeaderRejected:

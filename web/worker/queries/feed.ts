@@ -203,6 +203,8 @@ const RACE_CONTROL_ICON: Record<string, FeedIcon> = {
   LGOT: "lights",
   DRSE: "drs",
   DRSD: "drs",
+  OVEN: "drs",
+  OVDI: "drs",
 };
 
 const SAFETY_CAR_TYPE_LABEL: Record<string, string> = {
@@ -236,6 +238,10 @@ function raceControlMessage(row: RaceControlEventRow): string | null {
       return row.drs_disabled_reason
         ? `DRS disabled — ${displayEnum(row.drs_disabled_reason)}`
         : "DRS disabled";
+    case "OVEN":
+      return "Overtake mode enabled";
+    case "OVDI":
+      return "Overtake mode disabled";
     case "STLG":
       return row.num_lights != null ? `Start lights: ${row.num_lights}` : "Start lights";
     case "SCAR": {
@@ -254,7 +260,7 @@ function raceControlMessage(row: RaceControlEventRow): string | null {
 
 function raceControlKind(row: RaceControlEventRow): FeedKind {
   if (row.event_code === "SCAR") return "safety-car";
-  if (row.event_code === "DRSE" || row.event_code === "DRSD") return "drs";
+  if (["DRSE", "DRSD", "OVEN", "OVDI"].includes(row.event_code)) return "drs";
   if (row.event_code === "STLG") return "lights";
   return "flag";
 }
@@ -313,7 +319,11 @@ export function buildFeed(
       sessionTime: row.session_time,
       kind: "retirement",
       icon: "retirement",
-      message: `${row.driver_name} has retired — ${displayEnum(row.reason)}`,
+      // Retirements are only recorded once confirmed, so FINISHED here means the driver quit.
+      message:
+        row.reason === "FINISHED"
+          ? `${row.driver_name} left the session`
+          : `${row.driver_name} has retired — ${displayEnum(row.reason)}`,
     });
   }
 

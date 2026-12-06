@@ -47,6 +47,47 @@ class EntriesRepository(RepositoryBase):
             self._logger.error(f"Failed weekend driver lookup: {e}", exc_info=True)
             return None
 
+    def find_returning_driver_name(
+        self, session_uid: str, nationality: int, race_number: int, platform: int,
+    ) -> str | None:
+        """
+        The one past driver with this nationality, race number and platform.
+
+        Drivers with online names off arrive as a generic name every session;
+        these three survive across weekends where team and name do not. Returns
+        None when the nationality is unknown or more than one driver matches.
+        """
+        if not self.enabled or nationality == 0:
+            return None
+        nationality_name = safe_enum_name(Nationalities, nationality, None)
+        platform_name = safe_enum_name(Platform, platform, None)
+        try:
+            with self._client.connection() as conn:
+                if conn is None:
+                    return None
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT DISTINCT u.driver_name
+                        FROM telemetry.entries e
+                        JOIN identity.users u ON u.id = e.user_id
+                        WHERE u.nationality = %s
+                          AND e.race_number = %s
+                          AND e.platform = %s
+                          AND e.session_uid != %s
+                          AND e.user_id NOT IN (
+                              SELECT user_id FROM telemetry.entries WHERE session_uid = %s
+                          )
+                        LIMIT 2
+                        """,
+                        (nationality_name, race_number, platform_name, session_uid, session_uid),
+                    )
+                    rows = cur.fetchall()
+                    return rows[0][0] if len(rows) == 1 else None
+        except Exception as e:
+            self._logger.error(f"Failed returning driver lookup: {e}", exc_info=True)
+            return None
+
     def max_player_number(self) -> int:
         """Return the highest N from existing 'Player N' driver names, or 0."""
         if not self.enabled:

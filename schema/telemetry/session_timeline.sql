@@ -45,6 +45,7 @@ SELECT create_hypertable(
     'telemetry.session_timeline',
     'timestamp',
     chunk_time_interval => INTERVAL '1 day',
+    create_default_indexes => FALSE,
     if_not_exists => TRUE
 );
 

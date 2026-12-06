@@ -1,0 +1,193 @@
+"""Edge cases found in captured online sessions: time restarts, post-SEND frames, spurious RTMTs."""
+
+import os, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from types import SimpleNamespace
+
+from services import LobbyInfoService, ParticipantsService
+
+from .mock_repo import MockRepo
+from .packet_builder import (
+    build_event_flbk,
+    build_event_rtmt,
+    build_event_send,
+    build_event_send_code,
+    build_lap_data_packet,
+    build_participants_packet,
+    build_session_packet,
+)
+from .test_dispatcher import SESSION_UID, _make_dispatcher, _send_participants
+
+QUALIFYING = 5
+
+
+def _session(dispatcher, session_time, frame_id, session_type=15):
+    dispatcher.handle_packet(build_session_packet(
+        session_uid=SESSION_UID, session_time=session_time, frame_id=frame_id,
+        session_type=session_type,
+    ))
+
+
+def _lap_data(dispatcher, session_time, frame_id, **kwargs):
+    dispatcher.handle_packet(build_lap_data_packet(
+        session_uid=SESSION_UID, session_time=session_time, frame_id=frame_id,
+        num_drivers=2, positions=[1, 2], **kwargs,
+    ))
+
+
+class TestSessionTimeRestart:
+    def test_restart_after_formation_lap_moves_the_anchor(self):
+        dispatcher, sessions_repo, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1)
+        _session(dispatcher, 140.0, 8400)
+        assert sessions_repo.call_count("update_session_start") == 0
+
+        _session(dispatcher, 0.3, 8810)
+        assert sessions_repo.call_count("update_session_start") == 1
+
+    def test_restart_is_seen_on_any_packet(self):
+        dispatcher, sessions_repo, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1)
+        _send_participants(dispatcher)
+        _lap_data(dispatcher, 140.0, 8400)
+        _lap_data(dispatcher, 0.1, 8801)
+        assert sessions_repo.call_count("update_session_start") == 1
+
+    def test_flashback_is_not_a_restart(self):
+        dispatcher, sessions_repo, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _session(dispatcher, 60.0, 3600, session_type=QUALIFYING)
+        dispatcher.handle_packet(build_event_flbk(
+            session_uid=SESSION_UID, session_time=60.0, frame_id=3601,
+            flashback_frame_identifier=100, flashback_session_time=2.0,
+        ))
+        _session(dispatcher, 2.2, 3700, session_type=QUALIFYING)
+        assert sessions_repo.call_count("update_session_start") == 0
+
+
+class TestFramesAfterSessionEnd:
+    def test_frames_after_send_are_dropped(self):
+        dispatcher, _, _, car_frame_repo, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _send_participants(dispatcher)
+        _lap_data(dispatcher, 10.0, 600)
+        _lap_data(dispatcher, 10.1, 606)
+        written = car_frame_repo.call_count("insert_batch")
+        assert written > 0
+
+        dispatcher.handle_packet(build_event_send(session_uid=SESSION_UID, session_time=11.0, frame_id=660))
+        written = car_frame_repo.call_count("insert_batch")
+        _lap_data(dispatcher, 11.5, 0)
+        _lap_data(dispatcher, 11.6, 6)
+        assert car_frame_repo.call_count("insert_batch") == written
+
+
+class TestRetirementConfirmation:
+    def _ready(self):
+        dispatcher, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _send_participants(dispatcher)
+        retirements_repo = dispatcher._events_service._retirements_repo
+        return dispatcher, retirements_repo
+
+    def test_rtmt_for_a_car_that_keeps_running_is_discarded(self):
+        dispatcher, retirements_repo = self._ready()
+        dispatcher.handle_packet(build_event_rtmt(
+            session_uid=SESSION_UID, session_time=20.0, frame_id=1200, vehicle_index=0, reason=6,
+        ))
+        _lap_data(dispatcher, 21.0, 1260)
+        _lap_data(dispatcher, 26.0, 1560)
+        _lap_data(dispatcher, 26.1, 1566)
+        assert retirements_repo.call_count("insert") == 0
+        assert not dispatcher._pending_retirements.get(str(SESSION_UID))
+
+    def test_rtmt_is_written_once_lap_data_shows_the_car_out(self):
+        dispatcher, retirements_repo = self._ready()
+        dispatcher.handle_packet(build_event_rtmt(
+            session_uid=SESSION_UID, session_time=20.0, frame_id=1200, vehicle_index=1, reason=3,
+        ))
+        _lap_data(dispatcher, 20.5, 1230, result_statuses={1: 7})
+        _lap_data(dispatcher, 20.6, 1236, result_statuses={1: 7})
+        assert retirements_repo.call_count("insert") == 1
+        assert retirements_repo.last_call("insert")[1]["reason"] == "TERMINAL_DAMAGE"
+
+
+class TestOvertakeModeEvents:
+    def test_oven_is_recorded_without_a_user_map(self):
+        dispatcher, _, _, _, race_control_repo, _ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1)
+        dispatcher.handle_packet(build_event_send_code(SESSION_UID, 3.0, 180, "OVEN"))
+        assert race_control_repo.last_call("insert")[1]["event_code"] == "OVEN"
+
+
+class TestLapCompletionIgnoresInLapStatus:
+    def test_remote_car_reporting_in_lap_still_completes_laps(self):
+        dispatcher, *_ = _make_dispatcher()
+        tyre_sets = MockRepo()
+        dispatcher._tyre_sets_service = tyre_sets
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _send_participants(dispatcher)
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=1, driver_status=2)
+        _lap_data(dispatcher, 140.0, 8400, current_lap_num=2, driver_status=2)
+        _lap_data(dispatcher, 140.1, 8406, current_lap_num=2, driver_status=2)
+        assert tyre_sets.call_count("on_lap_complete") == 2
+
+
+class TestLobbySnapshot:
+    def _packet(self):
+        player = SimpleNamespace(
+            m_name="Driver", team_id=1, car_number=7, nationality=1, platform=1,
+            tech_level=0, ready_status=1, your_telemetry=1, show_online_names=1, ai_controlled=0,
+        )
+        return SimpleNamespace(header=SimpleNamespace(session_uid=0), num_players=1, lobby_players=[player])
+
+    def test_lobby_is_written_under_the_next_session_only(self):
+        repo = MockRepo()
+        service = LobbyInfoService(repo)
+        service.handle_lobby_info_packet(self._packet())
+        assert repo.call_count("upsert") == 0
+
+        service.attach_to_session("42")
+        service.attach_to_session("43")
+        assert repo.call_count("upsert") == 1
+        assert repo.last_call("upsert")[0][0] == "42"
+
+
+class TestAnonymousDrivers:
+    def test_returning_driver_is_matched_by_nationality_number_platform(self):
+        entries_repo = MockRepo(
+            find_weekend_driver_name=None,
+            find_returning_driver_name="fox20072203",
+            insert_entries_batch={0: 353},
+        )
+        service = ParticipantsService(entries_repo)
+        service.handle_participants_packet(_unpacked_participants(["Player"]))
+        names = [e["driver_name"] for e in entries_repo.last_call("insert_entries_batch")[0][0]]
+        assert names == ["fox20072203"]
+        assert entries_repo.call_count("max_player_number") == 0
+
+    def test_unmatched_driver_gets_a_new_player_name(self):
+        entries_repo = MockRepo(
+            find_weekend_driver_name=None,
+            find_returning_driver_name=None,
+            insert_entries_batch={0: 400},
+            max_player_number=7,
+        )
+        service = ParticipantsService(entries_repo)
+        service.handle_participants_packet(_unpacked_participants(["Player"]))
+        names = [e["driver_name"] for e in entries_repo.last_call("insert_entries_batch")[0][0]]
+        assert names == ["Player 8"]
+
+
+def _unpacked_participants(names):
+    from packets import unpack_participants
+    from packets.packet_header import PACKET_HEADER_FORMAT_SIZE, unpack_packet_header
+
+    data = build_participants_packet(
+        session_uid=SESSION_UID, session_time=1.0, frame_id=1,
+        num_drivers=len(names), driver_names=names,
+    )
+    header = unpack_packet_header(data[:PACKET_HEADER_FORMAT_SIZE])
+    return unpack_participants(header, data[PACKET_HEADER_FORMAT_SIZE:])

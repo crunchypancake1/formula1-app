@@ -167,3 +167,20 @@ def build_event_butn(
     """Button status event — local player's controller state changed."""
     event_body = struct.pack('<I', button_status)
     return _build_event_packet(session_uid, session_time, frame_id, "BUTN", event_body)
+
+
+def build_event_rtmt(
+    session_uid: int,
+    session_time: float,
+    frame_id: int,
+    vehicle_index: int,
+    reason: int,
+) -> bytes:
+    """Retirement event."""
+    event_body = struct.pack('<BB', vehicle_index, reason)
+    return _build_event_packet(session_uid, session_time, frame_id, "RTMT", event_body)
+
+
+def build_event_send_code(session_uid: int, session_time: float, frame_id: int, code: str) -> bytes:
+    """Any payload-less event by its 4-char code."""
+    return _build_event_packet(session_uid, session_time, frame_id, code)

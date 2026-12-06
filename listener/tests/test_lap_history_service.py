@@ -120,6 +120,15 @@ def test_sector_time_conversion():
     assert row[4] == 90000
 
 
+def test_unchanged_tyre_stints_are_not_rewritten():
+    svc, _, stints_repo = _make_service()
+    packet = _make_history_packet(stints=[_make_stint(end_lap=255)])
+    svc.handle_tyre_stints(packet, user_map={0: 100})
+    svc.handle_tyre_stints(packet, user_map={0: 100})
+    assert stints_repo.call_count("upsert_stints_batch") == 1
+    assert stints_repo.last_call("upsert_stints_batch")[0][0][0][3] is None
+
+
 def test_tyre_stints_written():
     svc, _, stints_repo = _make_service()
     stints = [_make_stint(), _make_stint(tyre_actual_compound=18)]

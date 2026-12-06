@@ -1,5 +1,5 @@
 import { displayEnum, formatLapTime, type SessionBest, type SessionRow, type TrackRow } from "@f1/db";
-import type { QualifyingResult, RaceResult } from "../queries/results";
+import type { ProvisionalResult, QualifyingResult, RaceResult, ResultData } from "../queries/results";
 
 /**
  * 2026's 22-car grid (11 teams) advances top 16 from Q1/SQ1, top 10 from
@@ -14,6 +14,11 @@ const QUALI_CUTOFFS: Partial<Record<string, number>> = {
 };
 
 const NON_FINISHED_STATUSES = new Set(["RETIRED", "DISQUALIFIED", "DID_NOT_FINISH", "NOT_CLASSIFIED"]);
+
+/** Statuses of a car that was still in the session when its last frame was recorded. */
+const RUNNING_STATUSES = new Set(["ACTIVE", "FINISHED"]);
+
+const PROVISIONAL_NOTE = "_Provisional — the session ended before the game sent its final classification._";
 
 function trackLine(track: TrackRow | null, session: SessionRow): string {
   return track ? `${track.display_name} — ${track.country}` : displayEnum(String(session.track_id));
@@ -109,7 +114,8 @@ export function practiceCard(
 export function qualifyingCard(
   session: SessionRow,
   track: TrackRow | null,
-  results: readonly QualifyingResult[]
+  results: readonly (Pick<QualifyingResult, "driver_name" | "best_lap_time_ms"> & { position: number | null })[],
+  provisional = false
 ): string {
   const cutoff = QUALI_CUTOFFS[session.session_type];
 
@@ -120,15 +126,16 @@ export function qualifyingCard(
     if (cutoff && i === cutoff) {
       lines.push(`--- CUTOFF — TOP ${cutoff} ADVANCE ---`);
     }
-    const pos = padStart(String(r.position), 3);
+    const pos = padStart(String(r.position ?? i + 1), 3);
     const name = pad(r.driver_name, 18);
     const lap = padStart(formatLapTime(r.best_lap_time_ms), 10);
     lines.push(`${pos} ${name} ${lap}`);
   });
 
   const table = results.length ? lines.join("\n") : "No classified result yet.";
+  const note = provisional && results.length ? `\n${PROVISIONAL_NOTE}` : "";
 
-  return `${cardHeader(session, track, null)}\n\`\`\`\n${table}\n\`\`\``;
+  return `${cardHeader(session, track, null)}${note}\n\`\`\`\n${table}\n\`\`\``;
 }
 
 /** Race card: final classification, gap to the leader, and DNFs with their reason. */
@@ -162,16 +169,50 @@ export function raceCard(
   return `${cardHeader(session, track, null)}\n\`\`\`\n${table}\n\`\`\`${dnfBlock}`;
 }
 
-/** Dispatches to the right card builder for a finalized session's type. */
-export function finalCardFor(
+/**
+ * Race card from each driver's last frame: laps down or the live gap stand in
+ * for race time, and cars no longer running are listed with their status.
+ */
+export function provisionalRaceCard(
   session: SessionRow,
   track: TrackRow | null,
-  data: { bests?: readonly SessionBest[]; qualifying?: readonly QualifyingResult[]; race?: readonly RaceResult[] }
+  results: readonly ProvisionalResult[]
 ): string {
+  const running = results.filter((r) => r.result_status && RUNNING_STATUSES.has(r.result_status));
+  const stopped = results.filter((r) => !r.result_status || !RUNNING_STATUSES.has(r.result_status));
+  const leaderLaps = running[0]?.num_laps ?? 0;
+
+  const lines: string[] = [`${padStart("Pos", 3)} ${pad("Driver", 18)} ${padStart("Gap", 12)}`];
+  running.forEach((r, i) => {
+    const lapsDown = leaderLaps - r.num_laps;
+    const gap =
+      i === 0
+        ? `${r.num_laps} laps`
+        : lapsDown > 0
+          ? `+${lapsDown} lap${lapsDown === 1 ? "" : "s"}`
+          : r.gap_to_leader_ms != null
+            ? `+${(r.gap_to_leader_ms / 1000).toFixed(3)}`
+            : "—";
+    lines.push(`${padStart(String(r.position ?? i + 1), 3)} ${pad(r.driver_name, 18)} ${padStart(gap, 12)}`);
+  });
+
+  const table = running.length ? lines.join("\n") : "No classified result yet.";
+  const stoppedLines = stopped.map(
+    (r) => `${r.driver_name} — ${r.result_status ? displayEnum(r.result_status) : "Left the session"}`
+  );
+  const stoppedBlock = stoppedLines.length ? `\n\n**DNF / DSQ**\n${stoppedLines.join("\n")}` : "";
+
+  return `${cardHeader(session, track, null)}\n${PROVISIONAL_NOTE}\n\`\`\`\n${table}\n\`\`\`${stoppedBlock}`;
+}
+
+/** Dispatches to the right card builder for a finalized session's type. */
+export function finalCardFor(session: SessionRow, track: TrackRow | null, data: ResultData): string {
   if (session.session_type.includes("RACE")) {
+    if (data.provisional) return provisionalRaceCard(session, track, data.provisional);
     return raceCard(session, track, data.race ?? []);
   }
   if (session.session_type.includes("QUALIFYING") || session.session_type.includes("SHOOTOUT")) {
+    if (data.provisional) return qualifyingCard(session, track, data.provisional, true);
     return qualifyingCard(session, track, data.qualifying ?? []);
   }
   return practiceCard(session, track, data.bests ?? []);

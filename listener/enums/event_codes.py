@@ -23,3 +23,7 @@ class EventCodes(Enum):
     OVERTAKE = "OVTK"                  # Overtake occurred
     SAFETY_CAR = "SCAR"                # Safety car event – details in event
     COLLISION = "COLL"                 # Collision between two vehicles has occurred
+    OVERTAKE_ENABLED = "OVEN"          # Overtake mode enabled (lights out, safety car in)
+    OVERTAKE_DISABLED = "OVDI"         # Overtake mode disabled (safety car out)
+    PMEN = "PMEN"                      # Undocumented; sent alongside OVDI
+    PMDI = "PMDI"                      # Undocumented; sent alongside OVEN

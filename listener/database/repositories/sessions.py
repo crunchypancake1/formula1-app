@@ -44,9 +44,9 @@ SESSION_COLUMNS: tuple[str, ...] = (
 
 _SESSION_UPDATES = ",\n                ".join(
     f"{c} = EXCLUDED.{c}" for c in SESSION_COLUMNS
-    # The anchor is written once and never moved: every frame timestamp in the
-    # session is derived from it, so re-deriving it after a restart would
-    # silently shift every row written from then on.
+    # The anchor is never re-derived on conflict: every frame timestamp is built
+    # from it, so recomputing it after a listener restart would shift every row
+    # written from then on. update_session_start moves it deliberately.
     if c not in ("session_uid", "session_start_utc")
 )
 
@@ -170,6 +170,14 @@ class SessionsRepository(RepositoryBase):
         except Exception as e:
             self._logger.error(f"Failed to read session start: {e}", exc_info=True)
             return None
+
+    def update_session_start(self, session_uid: str, session_start: datetime) -> None:
+        """Move the anchor after the game restarts m_sessionTime (post-formation lap)."""
+        self._execute(
+            "UPDATE telemetry.sessions SET session_start_utc = %s WHERE session_uid = %s",
+            (session_start, session_uid),
+            table_name=self.TABLE_NAME,
+        )
 
     def capture_start_reaction_time(self, session_uid: str, start_reaction_time: float):
         """

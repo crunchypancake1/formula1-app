@@ -29,7 +29,10 @@ from enums import (
 _NOT_SET = 255
 
 # Session-level event codes (no driver involved)
-_RACE_CONTROL_CODES = {"SSTA", "SEND", "LGOT", "CHQF", "RDFL", "DRSE", "DRSD", "STLG", "SCAR"}
+_RACE_CONTROL_CODES = {
+    "SSTA", "SEND", "LGOT", "CHQF", "RDFL", "DRSE", "DRSD", "STLG", "SCAR",
+    "OVEN", "OVDI", "PMEN", "PMDI",
+}
 
 # Simple single-driver action codes
 _DRIVER_ACTION_CODES = {"RCWN", "TMPT", "DTSV", "SGSV"}

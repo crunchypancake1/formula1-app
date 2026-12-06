@@ -32,6 +32,8 @@ class ParticipantsService:
         self._written_humans: BoundedDict[str, frozenset[int]] = BoundedDict(200)
         self._user_map_cache: BoundedDict[str, dict[int, int]] = BoundedDict(200)
         self._player_counter: int | None = None
+        # (session_uid, car_index) -> name chosen for a generic-named driver
+        self._generic_names: BoundedDict[tuple, str] = BoundedDict(500)
         # session_uid -> frozenset of car_indices with your_telemetry == 0
         # (Restricted), excluding the local player's own car. Rebuilt on every
         # Participants packet, since a driver can change the setting mid-session.
@@ -52,6 +54,30 @@ class ParticipantsService:
         self._player_counter += 1
         return f"Player {self._player_counter}"
 
+    def _resolve_generic_name(self, session_uid: str, car_index: int, participant, taken: set[str]) -> str:
+        """
+        Name a driver who has online names off.
+
+        Same car and number earlier this weekend wins; then the single past
+        driver with the same nationality, number and platform; only then a new
+        "Player N". A car already named in this session keeps its name.
+        """
+        known = self._generic_names.get((session_uid, car_index))
+        if known:
+            return known
+        candidates = (
+            self._entries_repo.find_weekend_driver_name(
+                session_uid, participant.team_id, participant.race_number,
+            ),
+            self._entries_repo.find_returning_driver_name(
+                session_uid, participant.nationality, participant.race_number, participant.platform,
+            ),
+        )
+        name = next((c for c in candidates if c and c.lower() not in taken), None)
+        name = name or self._next_generic_name()
+        self._generic_names[(session_uid, car_index)] = name
+        return name
+
     def handle_participants_packet(self, packet) -> dict[int, int]:
         """
         Process a Participants packet.
@@ -69,6 +95,7 @@ class ParticipantsService:
         ) - {packet.header.player_car_index}
 
         human_entries = []
+        names_in_packet: set[str] = set()
         for i, participant in enumerate(packet.participants):
             if participant.ai_controlled:
                 continue
@@ -77,10 +104,8 @@ class ParticipantsService:
 
             driver_name = participant.name.replace("\x00", "").strip() if participant.name else ""
             if driver_name.lower() in GENERIC_DRIVER_NAMES:
-                weekend_name = self._entries_repo.find_weekend_driver_name(
-                    session_uid, participant.team_id, participant.race_number,
-                )
-                driver_name = weekend_name if weekend_name else self._next_generic_name()
+                driver_name = self._resolve_generic_name(session_uid, i, participant, names_in_packet)
+            names_in_packet.add(driver_name.lower())
 
             num_colours = min(participant.num_colours, 4)
             livery_colors = []

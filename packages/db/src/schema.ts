@@ -69,8 +69,9 @@ export interface UserRow {
 /**
  * telemetry.sessions — the session's *static* configuration.
  *
- * `session_start_utc` is the wall-clock anchor, written once as NOW() - m_sessionTime
- * and never moved; every frame table derives its timestamp from it. It is the correct
+ * `session_start_utc` is the wall-clock anchor (NOW() - m_sessionTime, moved once more
+ * when a race restarts m_sessionTime after its formation lap); every frame table
+ * derives its timestamp from it. It is the correct
  * ordering key for "most recent session", not `created_at` (which is row-insert time).
  */
 export interface SessionRow {

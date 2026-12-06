@@ -6,7 +6,7 @@ from typing import Optional
 
 from database.repositories import SessionsRepository, SessionTimelineRepository
 from database.repositories.base import safe_enum_name
-from database.repositories.sessions import resolve_session_enums
+from database.repositories.sessions import SESSION_COLUMNS, resolve_session_enums
 from enums import FlagStatus, SafetyCarStatus, SessionTypeIDs, WeatherIDs
 from utils.bounded_dict import BoundedDict
 from utils.bounded_set import BoundedSet
@@ -14,6 +14,20 @@ from utils.bounded_set import BoundedSet
 _SPRINT_SHOOTOUT_IDS = {10, 11, 12, 13, 14}
 _RACE_IDS = {15, 16, 17}
 _SPRINT_RACE_ID = 100
+
+# Columns compared to decide whether a sessions row needs rewriting: everything
+# but the key, the anchor, and time_of_day, which advances during the session.
+_CONFIG_COLUMNS = tuple(
+    c for c in SESSION_COLUMNS if c not in ("session_uid", "session_start_utc", "time_of_day")
+)
+_CONFIG_INDICES = tuple(SESSION_COLUMNS.index(c) for c in _CONFIG_COLUMNS)
+
+
+def _config_key(values: tuple) -> tuple:
+    return tuple(
+        tuple(v) if isinstance(v, list) else v
+        for v in (values[i] for i in _CONFIG_INDICES)
+    )
 
 
 def _resolve_session_type(packet) -> int:
@@ -33,7 +47,7 @@ class SessionService:
     Handles Session packets (Packet 1).
 
     Writes to:
-    - sessions (static configuration, first packet only)
+    - sessions (static configuration, rewritten whenever it changes)
     - tracks (track-static geometry)
     - session_timeline (live state, every packet)
     - weather_forecast (upserted when the forecast changes)
@@ -58,6 +72,8 @@ class SessionService:
         # Sessions where a non-zero start_reaction_time has already been
         # captured, so we stop issuing the (cheap but pointless) UPDATE.
         self._start_reaction_captured = BoundedSet(max_size=100)
+        # session_uid -> the config tuple last written to telemetry.sessions
+        self._last_config: BoundedDict[str, tuple] = BoundedDict(200)
 
     def handle_session_packet(self, packet):
         """Process a Session packet."""
@@ -70,6 +86,8 @@ class SessionService:
         if session_uid not in self._seen_sessions:
             self._insert_session(packet, session_type)
             self._seen_sessions.add(session_uid)
+        else:
+            self._refresh_session_config(packet, session_type)
 
         # Capture start_reaction_time the first time it is non-zero (it stays
         # 0.0 while starts are assisted).
@@ -102,6 +120,135 @@ class SessionService:
         """
         return self._session_starts.get(session_uid)
 
+    def reanchor(self, session_uid: str, session_time: float) -> None:
+        """
+        Move the session's anchor after the game restarts m_sessionTime.
+
+        Races run the formation lap under the same session UID and then restart
+        m_sessionTime at the grid. Rows recorded before this sit before the new
+        anchor and drop out of every `timestamp >= session_start_utc` read.
+        """
+        if session_uid not in self._session_starts:
+            return
+        new_start = datetime.now(timezone.utc) - timedelta(seconds=session_time)
+        try:
+            self._sessions_repo.update_session_start(session_uid, new_start)
+        except Exception as e:
+            self._logger.error(f"Failed to re-anchor session {session_uid}: {e}", exc_info=True)
+            return
+        old_start = self._session_starts.get(session_uid)
+        self._session_starts[session_uid] = new_start
+        self._logger.info(
+            "Session %s: session time restarted — anchor moved %+.1fs",
+            session_uid,
+            (new_start - old_start).total_seconds() if old_start else 0.0,
+        )
+
+    def _refresh_session_config(self, packet, session_type: int) -> None:
+        """Rewrite the sessions row when the game's settings for it change."""
+        session_uid = str(packet.header.session_uid)
+        session_start = self._session_starts.get(session_uid)
+        if session_start is None:
+            return
+        values = self._session_values(packet, session_type, session_start)
+        config = _config_key(values)
+        previous = self._last_config.get(session_uid)
+        if previous == config:
+            return
+        try:
+            self._sessions_repo.insert_session(values)
+        except Exception as e:
+            self._logger.error(f"Failed to refresh session config: {e}", exc_info=True)
+            return
+        self._last_config[session_uid] = config
+        if previous is not None:
+            changed = [
+                name for name, old, new in zip(_CONFIG_COLUMNS, previous, config) if old != new
+            ]
+            self._logger.info("Session %s: settings changed: %s", session_uid, ", ".join(changed))
+
+    def _session_values(self, packet, session_type: int, session_start: datetime) -> tuple:
+        """The telemetry.sessions row for a packet, in SESSION_COLUMNS order."""
+        session_uid = str(packet.header.session_uid)
+        weekend_link = packet.weekend_link_identifier
+        session_link = packet.session_link_identifier
+        season_link = packet.season_link_identifier
+
+        weekend_structure = [
+            safe_enum_name(SessionTypeIDs, s, self._logger)
+            for s in packet.weekend_structure[:packet.num_sessions_in_weekend]
+        ]
+
+        type_name, formula_name, mode_name, ruleset_name = resolve_session_enums(
+            session_type, packet.formula_type, packet.game_mode,
+            packet.rule_set, self._logger,
+        )
+
+        return (
+            session_uid,
+            str(weekend_link) if weekend_link else session_uid,
+            str(session_link) if session_link else session_uid,
+            str(season_link) if season_link else None,
+            session_start,
+            packet.track_id,
+            type_name,
+            formula_name,
+            mode_name,
+            ruleset_name,
+            packet.total_laps,
+            packet.session_duration,
+            packet.num_sessions_in_weekend,
+            weekend_structure,
+            packet.time_of_day,
+            packet.session_length,
+            bool(packet.network_game),
+            packet.ai_difficulty,
+            packet.forecast_accuracy,
+            bool(packet.equal_car_performance),
+            bool(packet.sli_pro_native_support),
+            packet.assist_steering,
+            packet.assist_braking,
+            packet.assist_gearbox,
+            packet.assist_pit,
+            packet.assist_pit_release,
+            packet.assist_ers,
+            packet.assist_drs,
+            packet.anti_lock_brakes_assist,
+            packet.traction_control_assist,
+            packet.dynamic_racing_line,
+            packet.dynamic_racing_line_type,
+            packet.dynamic_racing_line_hi_vis,
+            packet.dynamic_racing_line_colour_blind,
+            packet.recovery_mode,
+            packet.flashback_limit,
+            packet.recurring_rewind_prompt,
+            packet.surface_type,
+            packet.low_fuel_mode,
+            packet.race_starts,
+            packet.tyre_temperature,
+            packet.pit_lane_tyre_sim,
+            packet.car_damage,
+            packet.car_damage_rate,
+            packet.collisions,
+            packet.collisions_off_for_first_lap_only,
+            packet.mp_unsafe_pit_release,
+            packet.mp_off_for_griefing,
+            packet.corner_cutting_stringency,
+            packet.parc_ferme_rules,
+            packet.pit_stop_experience,
+            packet.safety_car,
+            packet.safety_car_experience,
+            packet.formation_lap,
+            packet.formation_lap_experience,
+            packet.red_flags,
+            packet.affects_licence_level_solo,
+            packet.affects_licence_level_mp,
+            packet.speed_units_lead_player,
+            packet.temperature_units_lead_player,
+            packet.speed_units_secondary_player,
+            packet.temperature_units_secondary_player,
+        )
+
     def _insert_session(self, packet, session_type: int):
         """Insert the session row and its track geometry on the first Session packet."""
         session_uid = str(packet.header.session_uid)
@@ -132,84 +279,9 @@ class SessionService:
                 drs_zones=drs_zones,
             )
 
-            weekend_link = packet.weekend_link_identifier
-            session_link = packet.session_link_identifier
-            season_link = packet.season_link_identifier
-
-            weekend_structure = [
-                safe_enum_name(SessionTypeIDs, s, self._logger)
-                for s in packet.weekend_structure[:packet.num_sessions_in_weekend]
-            ]
-
-            type_name, formula_name, mode_name, ruleset_name = resolve_session_enums(
-                session_type, packet.formula_type, packet.game_mode,
-                packet.rule_set, self._logger,
-            )
-
-            self._sessions_repo.insert_session((
-                session_uid,
-                str(weekend_link) if weekend_link else session_uid,
-                str(session_link) if session_link else session_uid,
-                str(season_link) if season_link else None,
-                session_start,
-                packet.track_id,
-                type_name,
-                formula_name,
-                mode_name,
-                ruleset_name,
-                packet.total_laps,
-                packet.session_duration,
-                packet.num_sessions_in_weekend,
-                weekend_structure,
-                packet.time_of_day,
-                packet.session_length,
-                bool(packet.network_game),
-                packet.ai_difficulty,
-                packet.forecast_accuracy,
-                bool(packet.equal_car_performance),
-                bool(packet.sli_pro_native_support),
-                packet.assist_steering,
-                packet.assist_braking,
-                packet.assist_gearbox,
-                packet.assist_pit,
-                packet.assist_pit_release,
-                packet.assist_ers,
-                packet.assist_drs,
-                packet.anti_lock_brakes_assist,
-                packet.traction_control_assist,
-                packet.dynamic_racing_line,
-                packet.dynamic_racing_line_type,
-                packet.dynamic_racing_line_hi_vis,
-                packet.dynamic_racing_line_colour_blind,
-                packet.recovery_mode,
-                packet.flashback_limit,
-                packet.recurring_rewind_prompt,
-                packet.surface_type,
-                packet.low_fuel_mode,
-                packet.race_starts,
-                packet.tyre_temperature,
-                packet.pit_lane_tyre_sim,
-                packet.car_damage,
-                packet.car_damage_rate,
-                packet.collisions,
-                packet.collisions_off_for_first_lap_only,
-                packet.mp_unsafe_pit_release,
-                packet.mp_off_for_griefing,
-                packet.corner_cutting_stringency,
-                packet.parc_ferme_rules,
-                packet.pit_stop_experience,
-                packet.safety_car,
-                packet.safety_car_experience,
-                packet.formation_lap,
-                packet.formation_lap_experience,
-                packet.red_flags,
-                packet.affects_licence_level_solo,
-                packet.affects_licence_level_mp,
-                packet.speed_units_lead_player,
-                packet.temperature_units_lead_player,
-                packet.speed_units_secondary_player,
-                packet.temperature_units_secondary_player,
-            ))
+            values = self._session_values(packet, session_type, session_start)
+            self._sessions_repo.insert_session(values)
+            self._last_config[session_uid] = _config_key(values)
 
             # Read the anchor back rather than trusting the local value: on a
             # listener restart mid-session the stored row already holds the

@@ -18,6 +18,8 @@ def build_lap_data_packet(
     lap_distance: float = 0.0,
     track_length: float = 5793.0,
     positions: list[int] | None = None,
+    driver_status: int = 4,
+    result_statuses: dict[int, int] | None = None,
 ) -> bytes:
     """Build a complete Lap Data packet (header + body)."""
     header = build_header(
@@ -72,8 +74,8 @@ def build_lap_data_packet(
                 0,                     # num_unserved_drive_through_pens
                 0,                     # num_unserved_stop_go_pens
                 car_position,          # grid_position
-                4,                     # driver_status (on track)
-                2,                     # result_status (active)
+                driver_status,         # driver_status (4 = on track)
+                (result_statuses or {}).get(i, 2),  # result_status (2 = active)
                 0,                     # pit_lane_timer_active
                 0,                     # pit_lane_time_in_lane_in_ms
                 0,                     # pit_stop_timer_in_ms

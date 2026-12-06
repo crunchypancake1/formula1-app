@@ -226,6 +226,10 @@ def unpack_event_packet(packet_header: PacketHeader, data: bytes) -> 'EventPacke
         case EventCodes.CHEQUERED_FLAG.value:
             pass
 
+        case (EventCodes.OVERTAKE_ENABLED.value | EventCodes.OVERTAKE_DISABLED.value
+              | EventCodes.PMEN.value | EventCodes.PMDI.value):
+            pass
+
         case EventCodes.COLLISION.value:
             event = Collision(*struct.unpack(_COLLISION_FORMAT, event_bytes[:_COLLISION_FORMAT_SIZE]))
 

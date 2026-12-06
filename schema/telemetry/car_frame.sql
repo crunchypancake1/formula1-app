@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS telemetry.car_frame (
 SELECT create_hypertable(
     'telemetry.car_frame', 'timestamp',
     chunk_time_interval => INTERVAL '1 day',
+    create_default_indexes => FALSE,
     if_not_exists => TRUE
 );
 

@@ -139,15 +139,33 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   on a periodic stale-frame sweep. Packet 13 (Motion Ex) is player-only and
   writes immediately, unbuffered.
 - **Frame timestamps are derived, not wall-clock.** `sessions.session_start_utc`
-  is written once (as `NOW() - m_sessionTime`) and never moved; every frame row's
-  `timestamp` is `session_start_utc + session_time`. That is what makes the
+  is written as `NOW() - m_sessionTime` on the first Session packet; every frame
+  row's `timestamp` is `session_start_utc + session_time`. That is what makes the
   `(timestamp, session_uid, user_id, overall_frame_identifier)` primary keys
   actually de-duplicate a frame that arrives twice. Don't reach for
   `clock_timestamp()` in these tables — it silently defeats the key.
-- **Race gating**: a race records no `car_frame` rows until the dispatcher sees
-  the race start — `LGOT` (lights out), the formation-lap `SCAR(3, 3)`, or the
-  backstop of any car reaching lap 2. All three matter: relying on `SCAR` alone
-  discards an entire race whenever formation laps are off.
+- **The anchor moves when `m_sessionTime` restarts.** Online races run the
+  formation lap under the race's session UID with `m_sessionTime` counting from
+  0, then restart it at 0 on the grid. `_observe_session_time` sees any
+  packet's session time drop below 5 s and has `SessionService.reanchor` move
+  `session_start_utc` to `NOW() - m_sessionTime`. Formation-lap rows
+  (timeline, nothing else) then sit before the anchor and fall outside every
+  `timestamp >= session_start_utc` read. Without this, every race row is
+  timestamped minutes early and the Workers' liveness checks read the race as
+  stale. A flashback resets the tracked time so it is never mistaken for this.
+- **Race gating**: a race records no `car_frame` or Motion Ex rows until the
+  dispatcher sees the race start — `LGOT` (lights out), the formation-lap
+  `SCAR(3, 3)`, or the backstop of any car reaching lap 2. All three matter:
+  relying on `SCAR` alone discards an entire race whenever formation laps are off.
+- **`SEND` ends frame capture.** After it, frame packets (0, 2, 6, 7, 10, 13,
+  16) are dropped — the game can keep sending under the same UID with reset
+  frame identifiers. Classification, session history and events still flow;
+  the final classification typically arrives ~30 s after the last frame.
+- **RTMT is unconfirmed until Lap Data agrees.** The game sends spurious
+  retirements (`BLACK_FLAGGED` in the opening minutes for cars that race on;
+  `FINISHED` when a driver quits). The dispatcher holds each one and writes it
+  only once that car's `result_status` leaves active/finished, dropping it if
+  the car is still running 5 s later.
 - **Flashbacks**: `FLBK` rewinds `m_sessionTime` but not
   `m_overallFrameIdentifier`, so the dispatcher deletes frame rows above the
   rewind point and records the event in `telemetry.events_flashbacks`. Without
@@ -157,7 +175,9 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   derived from it (`COLUMN_INDEX`). Add a column there, not by counting
   placeholders.
 - **Lap completion detection**: `_check_lap_completions` diffs
-  `current_lap_num` per car frame to trigger car-setup and tyre-set snapshot
+  `current_lap_num` per car frame (skipping cars in the garage; other players'
+  cars report `driver_status` "in lap" for most of an online race, so it is
+  otherwise ignored) to trigger car-setup and tyre-set snapshot
   writes at the moment a lap ends.
 - **Restricted telemetry**: some fields are only visible for the player's own
   car, or hidden entirely depending on a driver's telemetry privacy setting
@@ -168,6 +188,12 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   left `NULL`, not written as `0`. In practice: Car Status fuel/ERS/brake-bias
   are NULLed per car, the whole `car_frame_damage` row is skipped, Tyre Sets
   are skipped, and an all-zero Car Setup is never persisted.
+- **Anonymous drivers**: with online names off the game sends a generic name.
+  `ParticipantsService` reuses the same car and number from earlier in the
+  weekend, then the one past driver with the same nationality, race number and
+  platform, and only then mints a new `Player N` user.
+- **Lobby Info** carries session UID 0, so `LobbyInfoService` caches the latest
+  roster and writes it under the next session to start.
 
 Each `packets/*.py` module owns `struct.unpack` binary layouts for one packet
 type; each `services/*.py` module owns the business logic (validation,
@@ -293,6 +319,9 @@ The bot owns one persistent `active-session` channel. A live session clears it
 and posts that session's card; the card is finalized when the session ends, and
 five minutes later the channel is cleared again to a "No active session"
 message. Race history is shown elsewhere, so nothing is archived in Discord.
+A session that ends without the game's final classification (the host left
+before the results screen) gets a *Provisional* card built from each driver's
+last frame (`provisionalResults` in `bot/src/queries/results.ts`).
 
 The cron tick runs each piece through `step()`, which logs a failure instead of
 propagating it. The pieces are independent, and one try/catch around the whole

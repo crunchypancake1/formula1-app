@@ -19,7 +19,7 @@ class LapHistoryService:
     Writes to:
     - laps (one row per completed lap)
     - session_bests (which lap each of the driver's bests was set on)
-    - tyre_stints (only after final classification, from the bulk update)
+    - tyre_stints (the in-progress stint has a NULL end_lap until it ends)
     """
 
     def __init__(
@@ -40,13 +40,14 @@ class LapHistoryService:
         # UPSERT per packet to rewrite identical values.
         self._last_bests: BoundedDict[tuple, tuple] = BoundedDict(500)
         self._warned_car_indices: BoundedDict[tuple, bool] = BoundedDict(50)
+        # (session_uid, user_id) -> last written stint batch, same reason as _last_bests.
+        self._last_stints: BoundedDict[tuple, list] = BoundedDict(500)
 
     def handle_session_history_packet(self, packet, user_map: dict[int, int]):
         """
         Process lap data from a Session History packet.
 
-        Tyre stints are NOT written here — they are handled separately by
-        handle_tyre_stints() which is only called after final classification.
+        Tyre stints are written separately by handle_tyre_stints().
         """
         session_uid = str(packet.header.session_uid)
         car_index = packet.car_index
@@ -65,11 +66,7 @@ class LapHistoryService:
         self._upsert_session_bests(session_uid, user_id, packet)
 
     def handle_tyre_stints(self, packet, user_map: dict[int, int]):
-        """
-        Process tyre stint data from the post-classification bulk Session History update.
-
-        Called only after final classification has been received for the session.
-        """
+        """Process tyre stint data from a Session History packet."""
         session_uid = str(packet.header.session_uid)
         car_index = packet.car_index
         user_id = user_map.get(car_index)
@@ -173,5 +170,8 @@ class LapHistoryService:
                 visual,
             ))
 
-        if batch:
-            self._tyre_stints_repo.upsert_stints_batch(batch)
+        key = (session_uid, user_id)
+        if not batch or self._last_stints.get(key) == batch:
+            return
+        self._tyre_stints_repo.upsert_stints_batch(batch)
+        self._last_stints[key] = batch

@@ -5,11 +5,12 @@
 -- (weather, safety car, period counters, pit window) lives in
 -- telemetry.session_timeline.
 --
--- session_start_utc is the wall-clock anchor for the whole session. It is
--- written once, on the first Session packet, as NOW() - m_sessionTime, and is
--- never updated. Every frame table derives its timestamp from it
--- (session_start_utc + session_time), which is what makes those rows
--- deterministic and de-duplicable across listener restarts.
+-- session_start_utc is the wall-clock anchor for the whole session, written on
+-- the first Session packet as NOW() - m_sessionTime and moved only when the
+-- game restarts m_sessionTime (races do, after the formation lap). Every frame
+-- table derives its timestamp from it (session_start_utc + session_time),
+-- which is what makes those rows deterministic and de-duplicable across
+-- listener restarts.
 CREATE TABLE IF NOT EXISTS telemetry.sessions (
     session_uid VARCHAR(20) PRIMARY KEY,
     weekend_link VARCHAR(255) NOT NULL,

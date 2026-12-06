@@ -25,9 +25,13 @@ export async function resolveViewerDriver(
   const sessionRoster = await roster(sql, sessionUid);
   const nickname = await memberNickname(kv, viewer.discordId);
 
-  return matchDriver(
+  const match = matchDriver(
     viewer.username,
     nickname,
     sessionRoster.map((r) => ({ userId: r.user_id, driverName: r.driver_name }))
   );
+  if (!match) {
+    console.warn("viewer: no confident match", { username: viewer.username, nickname, drivers: sessionRoster.length });
+  }
+  return match;
 }

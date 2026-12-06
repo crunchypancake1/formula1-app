@@ -26,12 +26,16 @@ export async function readViewer(env: WebEnv, request: Request): Promise<Viewer 
     });
     const custom = payload.custom as Record<string, unknown> | undefined;
     const discordId = typeof custom?.discord_id === "string" ? custom.discord_id : null;
-    if (!discordId) return null;
+    if (!discordId) {
+      console.warn("access: JWT has no custom.discord_id; custom keys:", Object.keys(custom ?? {}));
+      return null;
+    }
     return {
       discordId,
       username: typeof custom?.preferred_username === "string" ? custom.preferred_username : "",
     };
-  } catch {
+  } catch (e) {
+    console.warn("access: JWT rejected:", e instanceof Error ? e.message : String(e));
     return null;
   }
 }

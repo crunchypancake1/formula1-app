@@ -2,6 +2,7 @@
 
 import logging
 import threading
+import time
 from typing import Any, Optional, Set
 
 from frame_buffer import FrameBuffer
@@ -77,11 +78,21 @@ _SESSION_TIME_RESET_DROP = 1.0
 
 # Lap Data m_resultStatus values for a car still in the session (active, finished).
 _RUNNING_RESULT_STATUSES: Set[int] = {2, 3}
-# An RTMT for a car that is still running this long afterwards is spurious.
+# Wall-clock seconds an RTMT is held; it is written only if the car is still out at the end.
 _RETIREMENT_CONFIRM_WINDOW = 5.0
 
 # Lap Data m_driverStatus "in garage".
 _IN_GARAGE = 0
+
+
+class _PendingRetirement:
+    __slots__ = ("packet", "held_at", "last_status")
+
+    def __init__(self, packet, held_at: float):
+        self.packet = packet
+        self.held_at = held_at
+        self.last_status: Optional[int] = None
+
 
 # Safety car type 3 (formation lap) + event type 3 (resume race) is the game
 # telling us the formation lap is over.
@@ -144,8 +155,11 @@ class PacketDispatcher:
         self._ended_sessions = BoundedSet(max_size=100)
         # session_uid -> last header session_time, for formation-lap reset detection
         self._last_session_times: BoundedDict[str, float] = BoundedDict(200)
-        # session_uid -> {car_index: RTMT packet} awaiting Lap Data confirmation
-        self._pending_retirements: BoundedDict[str, dict[int, Any]] = BoundedDict(200)
+        # session_uid -> whether the local player's car is in the garage, from Lap Data
+        self._player_in_garage: BoundedDict[str, bool] = BoundedDict(200)
+        # session_uid -> {car_index: _PendingRetirement} awaiting Lap Data confirmation
+        self._pending_retirements: BoundedDict[str, dict[int, _PendingRetirement]] = BoundedDict(200)
+        self._clock = time.monotonic
 
         self._frame_buffer = FrameBuffer(
             flush_callback=self._flush_frame,
@@ -277,7 +291,7 @@ class PacketDispatcher:
                         if event_code == "SEND":
                             self._frame_buffer.flush_session(session_uid)
                             self._ended_sessions.add(session_uid)
-                            self._drop_pending_retirements(session_uid)
+                            self._drop_pending_retirements(session_uid, user_map)
                         elif event_code == "FLBK":
                             self._handle_flashback(session_uid, packet)
                         elif event_code == "LGOT":
@@ -332,7 +346,9 @@ class PacketDispatcher:
 
                 # Motion Ex packet (13) — player-only, written immediately (not buffered)
                 if header.packet_id == 13:
-                    if self._motion_ex_service is not None and self._race_started.get(session_uid, True):
+                    if (self._motion_ex_service is not None
+                            and self._race_started.get(session_uid, True)
+                            and not self._player_in_garage.get(session_uid)):
                         packet = unpack_motion_ex(header, body)
                         self._motion_ex_service.write_motion_ex(
                             packet,
@@ -396,37 +412,43 @@ class PacketDispatcher:
         if pending is None:
             pending = {}
             self._pending_retirements[session_uid] = pending
-        pending[event.vehicle_index] = packet
+        pending[event.vehicle_index] = _PendingRetirement(packet, self._clock())
 
-    def _drop_pending_retirements(self, session_uid: str) -> None:
+    def _drop_pending_retirements(self, session_uid: str, user_map: dict[int, int]) -> None:
+        """At session end, write the held RTMTs whose car was last seen out of the race."""
         pending = self._pending_retirements.pop(session_uid, None)
-        if pending:
-            self._logger.info(
-                "Session %s ended with %d unconfirmed retirement(s) — discarded",
-                session_uid, len(pending),
-            )
+        if not pending:
+            return
+        for held in pending.values():
+            if held.last_status is not None and held.last_status not in _RUNNING_RESULT_STATUSES:
+                self._events_service.handle_event_packet(held.packet, user_map)
 
     def _resolve_pending_retirements(
-        self, session_uid: str, session_time: float, lap_data_list, user_map: dict[int, int],
+        self, session_uid: str, lap_data_list, user_map: dict[int, int],
     ) -> None:
         pending = self._pending_retirements.get(session_uid)
         if not pending:
             return
+        # Before lights out the game flags cars that then race on (seen on formation laps).
+        if not self._race_started.get(session_uid, True):
+            return
+        now = self._clock()
         for car_index in list(pending):
-            packet = pending[car_index]
+            held = pending[car_index]
             if car_index >= len(lap_data_list):
                 del pending[car_index]
                 continue
-            status = lap_data_list[car_index].result_status
-            if status not in _RUNNING_RESULT_STATUSES:
-                self._events_service.handle_event_packet(packet, user_map)
-                del pending[car_index]
-            elif session_time - packet.header.session_time >= _RETIREMENT_CONFIRM_WINDOW:
+            held.last_status = lap_data_list[car_index].result_status
+            if now - held.held_at < _RETIREMENT_CONFIRM_WINDOW:
+                continue
+            del pending[car_index]
+            if held.last_status in _RUNNING_RESULT_STATUSES:
                 self._logger.info(
                     "Session %s: ignoring RTMT for car %d (reason %d) — still running",
-                    session_uid, car_index, packet.event.reason,
+                    session_uid, car_index, held.packet.event.reason,
                 )
-                del pending[car_index]
+            else:
+                self._events_service.handle_event_packet(held.packet, user_map)
 
     def _mark_race_started(self, session_uid: str, reason: str) -> None:
         """Flip a race session out of formation-lap mode, once."""
@@ -565,7 +587,12 @@ class PacketDispatcher:
             )
 
         if lap_data_list:
-            self._resolve_pending_retirements(session_uid, session_time, lap_data_list, user_map)
+            self._resolve_pending_retirements(session_uid, lap_data_list, user_map)
+            player_index = first_header.player_car_index
+            if player_index < len(lap_data_list):
+                self._player_in_garage[session_uid] = (
+                    lap_data_list[player_index].driver_status == _IN_GARAGE
+                )
 
         if lap_data_list and race_started:
             self._check_lap_completions(session_uid, user_map, lap_data_list)

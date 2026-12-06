@@ -11,6 +11,7 @@ from services import LobbyInfoService, ParticipantsService
 from .mock_repo import MockRepo
 from .packet_builder import (
     build_event_flbk,
+    build_event_lgot,
     build_event_rtmt,
     build_event_send,
     build_event_send_code,
@@ -85,33 +86,76 @@ class TestFramesAfterSessionEnd:
 
 
 class TestRetirementConfirmation:
-    def _ready(self):
+    def _ready(self, session_type=QUALIFYING):
         dispatcher, *_ = _make_dispatcher()
-        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        clock = [0.0]
+        dispatcher._clock = lambda: clock[0]
+        _session(dispatcher, 1.0, 1, session_type=session_type)
         _send_participants(dispatcher)
         retirements_repo = dispatcher._events_service._retirements_repo
-        return dispatcher, retirements_repo
+        return dispatcher, retirements_repo, clock
+
+    def _rtmt(self, dispatcher, session_time, frame_id, vehicle_index, reason):
+        dispatcher.handle_packet(build_event_rtmt(
+            session_uid=SESSION_UID, session_time=session_time, frame_id=frame_id,
+            vehicle_index=vehicle_index, reason=reason,
+        ))
 
     def test_rtmt_for_a_car_that_keeps_running_is_discarded(self):
-        dispatcher, retirements_repo = self._ready()
-        dispatcher.handle_packet(build_event_rtmt(
-            session_uid=SESSION_UID, session_time=20.0, frame_id=1200, vehicle_index=0, reason=6,
-        ))
+        dispatcher, retirements_repo, clock = self._ready()
+        self._rtmt(dispatcher, 20.0, 1200, vehicle_index=0, reason=6)
+        clock[0] = 1.0
         _lap_data(dispatcher, 21.0, 1260)
+        clock[0] = 6.0
         _lap_data(dispatcher, 26.0, 1560)
         _lap_data(dispatcher, 26.1, 1566)
         assert retirements_repo.call_count("insert") == 0
         assert not dispatcher._pending_retirements.get(str(SESSION_UID))
 
-    def test_rtmt_is_written_once_lap_data_shows_the_car_out(self):
-        dispatcher, retirements_repo = self._ready()
-        dispatcher.handle_packet(build_event_rtmt(
-            session_uid=SESSION_UID, session_time=20.0, frame_id=1200, vehicle_index=1, reason=3,
-        ))
+    def test_rtmt_is_written_once_the_car_stays_out(self):
+        dispatcher, retirements_repo, clock = self._ready()
+        self._rtmt(dispatcher, 20.0, 1200, vehicle_index=1, reason=3)
+        clock[0] = 0.5
         _lap_data(dispatcher, 20.5, 1230, result_statuses={1: 7})
         _lap_data(dispatcher, 20.6, 1236, result_statuses={1: 7})
+        assert retirements_repo.call_count("insert") == 0
+        clock[0] = 5.5
+        _lap_data(dispatcher, 25.5, 1530, result_statuses={1: 7})
+        _lap_data(dispatcher, 25.6, 1536, result_statuses={1: 7})
         assert retirements_repo.call_count("insert") == 1
         assert retirements_repo.last_call("insert")[1]["reason"] == "TERMINAL_DAMAGE"
+
+    def test_brief_retired_status_that_reverts_is_discarded(self):
+        dispatcher, retirements_repo, clock = self._ready()
+        self._rtmt(dispatcher, 20.0, 1200, vehicle_index=1, reason=6)
+        clock[0] = 0.5
+        _lap_data(dispatcher, 20.5, 1230, result_statuses={1: 7})
+        _lap_data(dispatcher, 25.5, 1530)
+        clock[0] = 5.5
+        _lap_data(dispatcher, 25.6, 1536)
+        assert retirements_repo.call_count("insert") == 0
+
+    def test_formation_lap_rtmt_for_a_car_that_starts_the_race_is_discarded(self):
+        dispatcher, retirements_repo, clock = self._ready(session_type=15)
+        self._rtmt(dispatcher, 30.0, 1800, vehicle_index=1, reason=6)
+        clock[0] = 10.0
+        _lap_data(dispatcher, 40.0, 2400, result_statuses={1: 7})
+        _lap_data(dispatcher, 41.0, 2460, result_statuses={1: 7})
+        _lap_data(dispatcher, 1.5, 8970)
+        assert retirements_repo.call_count("insert") == 0
+        dispatcher.handle_packet(build_event_lgot(session_uid=SESSION_UID, session_time=2.0, frame_id=9000))
+        _lap_data(dispatcher, 2.5, 9030)
+        _lap_data(dispatcher, 2.6, 9036)
+        assert retirements_repo.call_count("insert") == 0
+        assert not dispatcher._pending_retirements.get(str(SESSION_UID))
+
+    def test_session_end_writes_a_held_rtmt_whose_car_is_out(self):
+        dispatcher, retirements_repo, clock = self._ready()
+        self._rtmt(dispatcher, 20.0, 1200, vehicle_index=1, reason=3)
+        clock[0] = 1.0
+        _lap_data(dispatcher, 21.0, 1260, result_statuses={1: 7})
+        dispatcher.handle_packet(build_event_send(session_uid=SESSION_UID, session_time=22.0, frame_id=1320))
+        assert retirements_repo.call_count("insert") == 1
 
 
 class TestOvertakeModeEvents:
@@ -191,3 +235,16 @@ def _unpacked_participants(names):
     )
     header = unpack_packet_header(data[:PACKET_HEADER_FORMAT_SIZE])
     return unpack_participants(header, data[PACKET_HEADER_FORMAT_SIZE:])
+
+
+class TestPlayerInGarage:
+    def test_lap_data_tracks_whether_the_player_is_in_the_garage(self):
+        dispatcher, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _send_participants(dispatcher)
+        _lap_data(dispatcher, 2.0, 60, driver_status=0)
+        _lap_data(dispatcher, 2.1, 66, driver_status=0)
+        assert dispatcher._player_in_garage.get(str(SESSION_UID)) is True
+        _lap_data(dispatcher, 3.0, 120, driver_status=4)
+        _lap_data(dispatcher, 3.1, 126, driver_status=4)
+        assert dispatcher._player_in_garage.get(str(SESSION_UID)) is False

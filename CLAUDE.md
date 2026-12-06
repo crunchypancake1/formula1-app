@@ -137,7 +137,7 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   (`frame_buffer.py`) keys them by `(session_uid, overall_frame_identifier)`
   and flushes on the next frame's arrival, on session end (`SEND` event), or
   on a periodic stale-frame sweep. Packet 13 (Motion Ex) is player-only and
-  writes immediately, unbuffered.
+  writes immediately, unbuffered, except while the player's car is in the garage.
 - **Frame timestamps are derived, not wall-clock.** `sessions.session_start_utc`
   is written as `NOW() - m_sessionTime` on the first Session packet; every frame
   row's `timestamp` is `session_start_utc + session_time`. That is what makes the
@@ -162,10 +162,13 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   frame identifiers. Classification, session history and events still flow;
   the final classification typically arrives ~30 s after the last frame.
 - **RTMT is unconfirmed until Lap Data agrees.** The game sends spurious
-  retirements (`BLACK_FLAGGED` in the opening minutes for cars that race on;
-  `FINISHED` when a driver quits). The dispatcher holds each one and writes it
-  only once that car's `result_status` leaves active/finished, dropping it if
-  the car is still running 5 s later.
+  retirements (`BLACK_FLAGGED` on the formation lap for cars that race on, with
+  Lap Data briefly agreeing; `FINISHED` when a driver quits). The dispatcher
+  holds each one for 5 s of wall-clock time — not `m_sessionTime`, which
+  restarts on the grid — and writes it only if the car's `result_status` is
+  still outside active/finished at the end. RTMTs from before the race start
+  stay held until it. On `SEND`, held ones whose car was last seen out are
+  written.
 - **Flashbacks**: `FLBK` rewinds `m_sessionTime` but not
   `m_overallFrameIdentifier`, so the dispatcher deletes frame rows above the
   rewind point and records the event in `telemetry.events_flashbacks`. Without

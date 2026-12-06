@@ -137,7 +137,8 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   (`frame_buffer.py`) keys them by `(session_uid, overall_frame_identifier)`
   and flushes on the next frame's arrival, on session end (`SEND` event), or
   on a periodic stale-frame sweep. Packet 13 (Motion Ex) is player-only and
-  writes immediately, unbuffered, except while the player's car is in the garage.
+  writes immediately, unbuffered, except while the player's car is in the garage or out of the
+  race (a retired player spectating gets junk Motion Ex).
 - **Frame timestamps are derived, not wall-clock.** `sessions.session_start_utc`
   is written as `NOW() - m_sessionTime` on the first Session packet; every frame
   row's `timestamp` is `session_start_utc + session_time`. That is what makes the

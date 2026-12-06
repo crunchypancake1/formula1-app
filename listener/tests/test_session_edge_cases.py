@@ -237,14 +237,22 @@ def _unpacked_participants(names):
     return unpack_participants(header, data[PACKET_HEADER_FORMAT_SIZE:])
 
 
-class TestPlayerInGarage:
+class TestPlayerCarParked:
     def test_lap_data_tracks_whether_the_player_is_in_the_garage(self):
         dispatcher, *_ = _make_dispatcher()
         _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
         _send_participants(dispatcher)
         _lap_data(dispatcher, 2.0, 60, driver_status=0)
         _lap_data(dispatcher, 2.1, 66, driver_status=0)
-        assert dispatcher._player_in_garage.get(str(SESSION_UID)) is True
+        assert dispatcher._player_car_parked.get(str(SESSION_UID)) is True
         _lap_data(dispatcher, 3.0, 120, driver_status=4)
         _lap_data(dispatcher, 3.1, 126, driver_status=4)
-        assert dispatcher._player_in_garage.get(str(SESSION_UID)) is False
+        assert dispatcher._player_car_parked.get(str(SESSION_UID)) is False
+
+    def test_a_retired_player_car_is_parked(self):
+        dispatcher, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
+        _send_participants(dispatcher)
+        _lap_data(dispatcher, 2.0, 60, result_statuses={0: 7, 1: 7})
+        _lap_data(dispatcher, 2.1, 66, result_statuses={0: 7, 1: 7})
+        assert dispatcher._player_car_parked.get(str(SESSION_UID)) is True

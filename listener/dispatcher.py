@@ -155,8 +155,8 @@ class PacketDispatcher:
         self._ended_sessions = BoundedSet(max_size=100)
         # session_uid -> last header session_time, for formation-lap reset detection
         self._last_session_times: BoundedDict[str, float] = BoundedDict(200)
-        # session_uid -> whether the local player's car is in the garage, from Lap Data
-        self._player_in_garage: BoundedDict[str, bool] = BoundedDict(200)
+        # session_uid -> whether the local player's car is in the garage or out of the race
+        self._player_car_parked: BoundedDict[str, bool] = BoundedDict(200)
         # session_uid -> {car_index: _PendingRetirement} awaiting Lap Data confirmation
         self._pending_retirements: BoundedDict[str, dict[int, _PendingRetirement]] = BoundedDict(200)
         self._clock = time.monotonic
@@ -348,7 +348,7 @@ class PacketDispatcher:
                 if header.packet_id == 13:
                     if (self._motion_ex_service is not None
                             and self._race_started.get(session_uid, True)
-                            and not self._player_in_garage.get(session_uid)):
+                            and not self._player_car_parked.get(session_uid)):
                         packet = unpack_motion_ex(header, body)
                         self._motion_ex_service.write_motion_ex(
                             packet,
@@ -590,8 +590,10 @@ class PacketDispatcher:
             self._resolve_pending_retirements(session_uid, lap_data_list, user_map)
             player_index = first_header.player_car_index
             if player_index < len(lap_data_list):
-                self._player_in_garage[session_uid] = (
-                    lap_data_list[player_index].driver_status == _IN_GARAGE
+                player_lap = lap_data_list[player_index]
+                self._player_car_parked[session_uid] = (
+                    player_lap.driver_status == _IN_GARAGE
+                    or player_lap.result_status not in _RUNNING_RESULT_STATUSES
                 )
 
         if lap_data_list and race_started:

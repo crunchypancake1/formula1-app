@@ -3,8 +3,7 @@ import type { ProvisionalResult, QualifyingResult, RaceResult, ResultData } from
 
 /**
  * 2026's 22-car grid (11 teams) advances top 16 from Q1/SQ1, top 10 from
- * Q2/SQ2 into Q3 — ported from `web/worker/dashboard.ts`'s QUALI_CUTOFFS
- * rather than re-derived, since both read the same session_type values.
+ * Q2/SQ2 into Q3. `web/shared/board.ts` holds the same table.
  */
 const QUALI_CUTOFFS: Partial<Record<string, number>> = {
   QUALIFYING_1: 16,

@@ -1,28 +1,22 @@
 import { Hono } from "hono";
 import { checkSchema, connect, schemaMarkerColumns } from "@f1/db";
+import type { LiveResponse, MeResponse, PositionsResponse } from "../shared/api";
+import { meState, neighboursOf } from "../shared/board";
 import { readViewer } from "./access";
+import { loadBoard, pickSession, pickTimeline, pickTrack } from "./api";
 import { renderDashboard } from "./dashboard";
 import type { WebEnv } from "./env";
 import { renderPersonalView } from "./personalView";
-import { buildFeed, fastestLapEvents, penaltyEvents, raceControlEvents, retirementEvents } from "./queries/feed";
+import { sessionClassification } from "./queries/classification";
 import { roster } from "./queries/entries";
-import { liveDrivers } from "./queries/live";
-import { availableTyreSets, personalDamage, personalFrame } from "./queries/personal";
+import { buildFeed, fastestLapEvents, penaltyEvents, raceControlEvents, retirementEvents } from "./queries/feed";
+import { availableTyreSets, personalDamage } from "./queries/personal";
 import { livePositions } from "./queries/positions";
 import { latestSession } from "./queries/sessions";
-import { latestTimeline } from "./queries/timeline";
-import { trackById } from "./queries/tracks";
+import { currentSession } from "./sessionState";
 import { resolveViewerDriver } from "./viewer";
 
 const app = new Hono<{ Bindings: WebEnv }>();
-
-/**
- * A session counts as "live" only while its timeline is still being written —
- * an old finished session must not linger on the dashboard looking active.
- * The listener samples session_timeline at packet rate (every frame), so a
- * gap this long only happens once the session has actually ended.
- */
-const LIVE_THRESHOLD_MS = 60_000;
 
 app.get("/", (c) => c.html(renderDashboard()));
 
@@ -31,18 +25,14 @@ app.get("/me", (c) => c.html(renderPersonalView()));
 app.get("/api/live", async (c) => {
   const sql = connect(c.env);
   try {
-    const session = await latestSession(sql);
-    if (!session) return c.json({ live: false });
-
-    const timeline = await latestTimeline(sql, session.session_uid);
-    const live = timeline !== null && Date.now() - timeline.timestamp.getTime() <= LIVE_THRESHOLD_MS;
-    if (!live) return c.json({ live: false });
+    const current = await currentSession(sql);
+    if (!current) return c.json<LiveResponse>({ state: "none" });
+    const { session, timeline, state } = current;
 
     const viewer = await readViewer(c.env, c.req.raw);
 
-    const [track, drivers, raceControl, penalties, retirements, fastestLaps, you] = await Promise.all([
-      trackById(sql, session.track_id),
-      liveDrivers(sql, session.session_uid),
+    const [data, raceControl, penalties, retirements, fastestLaps, you] = await Promise.all([
+      loadBoard(sql, session),
       raceControlEvents(sql, session.session_uid),
       penaltyEvents(sql, session.session_uid),
       retirementEvents(sql, session.session_uid),
@@ -50,24 +40,24 @@ app.get("/api/live", async (c) => {
       viewer ? resolveViewerDriver(sql, c.env.BOT_STATE, session.session_uid, viewer) : null,
     ]);
 
-    const currentLap = drivers.reduce<number | null>((max, d) => {
-      if (d.current_lap_num == null) return max;
-      return max === null ? d.current_lap_num : Math.max(max, d.current_lap_num);
-    }, null);
+    const classification = state === "ended" ? await sessionClassification(sql, session, data.board) : null;
 
-    return c.json({
-      live: true,
-      session,
-      track,
-      timeline,
-      drivers,
-      currentLap,
+    return c.json<LiveResponse>({
+      state,
+      session: pickSession(session),
+      track: pickTrack(data.track),
+      timeline: pickTimeline(timeline),
+      kind: data.kind,
+      cutoff: data.cutoff,
+      board: data.board,
+      currentLap: data.currentLap,
       feed: buildFeed(raceControl, penalties, retirements, fastestLaps),
       you,
+      classification,
     });
   } catch (e) {
     console.error(e);
-    return c.json({ live: false, error: e instanceof Error ? e.message : String(e) }, 503);
+    return c.json<LiveResponse>({ state: "none", error: e instanceof Error ? e.message : String(e) }, 503);
   } finally {
     c.executionCtx.waitUntil(sql.end());
   }
@@ -76,15 +66,11 @@ app.get("/api/live", async (c) => {
 app.get("/api/positions", async (c) => {
   const sql = connect(c.env);
   try {
-    const session = await latestSession(sql);
-    if (!session) return c.json({ live: false });
+    const current = await currentSession(sql);
+    if (!current) return c.json<PositionsResponse>({ live: false });
 
-    const timeline = await latestTimeline(sql, session.session_uid);
-    const live = timeline !== null && Date.now() - timeline.timestamp.getTime() <= LIVE_THRESHOLD_MS;
-    if (!live) return c.json({ live: false });
-
-    const positions = await livePositions(sql, session.session_uid);
-    return c.json({ live: true, sessionUid: session.session_uid, positions });
+    const positions = await livePositions(sql, current.session);
+    return c.json<PositionsResponse>({ live: true, sessionUid: current.session.session_uid, positions });
   } catch (e) {
     console.error(e);
     return c.json({ live: false, error: e instanceof Error ? e.message : String(e) }, 503);
@@ -95,39 +81,54 @@ app.get("/api/positions", async (c) => {
 
 app.get("/api/me", async (c) => {
   const viewer = await readViewer(c.env, c.req.raw);
-  if (!viewer) return c.json({ live: false });
+  if (!viewer) return c.json<MeResponse>({ state: "none" });
 
   const sql = connect(c.env);
   try {
-    const session = await latestSession(sql);
-    if (!session) return c.json({ live: false });
-
-    const timeline = await latestTimeline(sql, session.session_uid);
-    const live = timeline !== null && Date.now() - timeline.timestamp.getTime() <= LIVE_THRESHOLD_MS;
-    if (!live) return c.json({ live: false });
+    const current = await currentSession(sql);
+    if (!current) return c.json<MeResponse>({ state: "none" });
+    const { session, timeline, state } = current;
 
     const resolved = await resolveViewerDriver(sql, c.env.BOT_STATE, session.session_uid, viewer);
-    if (!resolved) return c.json({ live: true, frame: null });
+    if (!resolved) return c.json<MeResponse>({ state, resolved: false });
 
-    const [frame, sessionRoster] = await Promise.all([
-      personalFrame(sql, session.session_uid, session.session_start_utc, resolved.userId),
-      roster(sql, session.session_uid),
-    ]);
-    if (!frame) return c.json({ live: true, frame: null, driverName: resolved.driverName });
+    const [data, sessionRoster] = await Promise.all([loadBoard(sql, session), roster(sql, session.session_uid)]);
+    const me = data.board.find((r) => r.user_id === resolved.userId);
+    const base = { state, resolved: true, driverName: resolved.driverName, session: pickSession(session) };
+    if (!me) return c.json<MeResponse>({ ...base, kind: data.kind, meState: "waiting" });
 
+    const stage = meState(me, state === "ended");
     const telemetryPublic = sessionRoster.find((r) => r.user_id === resolved.userId)?.telemetry_public ?? false;
+    const showCar = telemetryPublic && (stage === "racing" || stage === "pit");
+    const { ahead, behind } = stage === "racing" || stage === "pit" ? neighboursOf(data.board, me.user_id) : { ahead: null, behind: null };
 
-    const [tyreSets, damage] = telemetryPublic
-      ? await Promise.all([
-          availableTyreSets(sql, session.session_uid, resolved.userId),
-          personalDamage(sql, session.session_uid, session.session_start_utc, resolved.userId),
-        ])
-      : [[], null];
+    const [tyreSets, damage, classification] = await Promise.all([
+      showCar ? availableTyreSets(sql, session.session_uid, me.user_id) : [],
+      showCar ? personalDamage(sql, session.session_uid, session.session_start_utc, me.user_id) : null,
+      stage === "ended" || stage === "retired" || stage === "finished"
+        ? sessionClassification(sql, session, data.board)
+        : null,
+    ]);
 
-    return c.json({ live: true, session, timeline, frame, telemetryPublic, tyreSets, damage });
+    return c.json<MeResponse>({
+      ...base,
+      timeline: pickTimeline(timeline),
+      kind: data.kind,
+      me,
+      meState: stage,
+      ahead,
+      behind,
+      totalLaps: timeline?.total_laps || session.total_laps || null,
+      currentLap: data.currentLap,
+      telemetryPublic,
+      tyreSets,
+      damage,
+      result: classification?.rows.find((r) => r.user_id === me.user_id) ?? null,
+      resultSource: classification?.source ?? null,
+    });
   } catch (e) {
     console.error(e);
-    return c.json({ live: false, error: e instanceof Error ? e.message : String(e) }, 503);
+    return c.json<MeResponse>({ state: "none", error: e instanceof Error ? e.message : String(e) }, 503);
   } finally {
     c.executionCtx.waitUntil(sql.end());
   }

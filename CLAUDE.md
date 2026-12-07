@@ -84,7 +84,12 @@ inside the actual Workers runtime; `packages/db` is plain vitest on Node.
 connection per Worker, scoped by root directory). `npm run deploy` exists but
 running it by hand is not the normal path.
 
-`web`'s source is in `worker/`, not `src/` — `bot` and `auth` use `src/`.
+`web`'s server source is in `worker/`, not `src/` — `bot` and `auth` use `src/`.
+Its browser code is TypeScript under `web/client/`, bundled by `web/build.mjs`
+(esbuild, run by Wrangler's `build.command` on `wrangler dev` and `wrangler
+deploy`) into the gitignored `web/public/build/`; `web/shared/` holds the API
+types and pure logic both sides import. `npm run typecheck` checks the worker
+and, with `-p client`, the DOM-side code.
 
 ### Local stack (Postgres + listener)
 
@@ -292,15 +297,37 @@ race-director stream) and `bot/src/queries/` (sessions, timeline, tracks, entrie
 drivers, laps, results, `discordState` for the `bot.*` tables). Query layers are
 tested and typed against the F1 26 schema.
 
-The dashboard is one server-rendered page: `web/worker/dashboard.ts` emits the
-whole document, which then polls `GET /api/live`. A session counts as live only
-while `session_timeline` is still being written — `LIVE_THRESHOLD_MS` (60s) in
-`web/worker/index.ts`, mirrored by `STALE_THRESHOLD_MS` in `bot/src/index.ts`;
-change one and change the other.
+The dashboard is a static shell (`web/worker/dashboard.ts`) that
+`web/client/dashboard/` fills from `GET /api/live` every 3 s, with
+`GET /api/positions` every second for the map. `/api/live` returns the timing
+tower already ordered: `web/worker/queries/live.ts` reads the whole roster with
+each car's newest frame, and `web/worker/board.ts` (`buildBoard`) orders it. In
+a race, running cars sort by game position and a car that stopped sending
+frames (or retired) drops below them as `out`; in qualifying and practice cars
+sort by best lap and a silent car is `pit`. A car is stale when its newest frame
+trails the session's newest frame by `STALE_MS` — compared against the frames,
+not `NOW()`, because frame timestamps are derived from the session anchor.
+Drivers an earlier qualifying segment eliminated are dropped using that
+segment's `qualifying_classification`. Lapped cars come from `total_distance`
+over the track length. A session is `live` while `session_timeline` is still
+being written — `LIVE_THRESHOLD_MS` (60s) in `web/worker/sessionState.ts`,
+mirrored by `STALE_THRESHOLD_MS` in `bot/src/index.ts`; change one and change
+the other. Once the `SEND` race-control event exists the state is `ended` and
+stays visible for `FINISHED_VISIBLE_MS`; the response then carries the
+classification (the game's, the listener's derived one, or a provisional one
+from last frames — `provisionalResults` in `@f1/db`).
 
-`/me` is a second server-rendered page (`web/worker/personalView.ts`, polling
-`GET /api/me`) for a signed-in driver's own race: who's ahead and behind, and
-their tyre sets. `web/worker/access.ts` reads the viewer's Discord id out of
+The Race Director feed (`queries/feed.ts`) returns structured items — driver,
+headline, detail, chip, icon — ordered by session time then frame, because the
+`SEND` row carries a lower frame identifier than the frames before it.
+
+`/me` is a second shell (`web/worker/personalView.ts`, `web/client/me/`, polling
+`GET /api/me`) for a signed-in driver's own race. `/api/me` reuses the ordered
+board: it returns the driver's row, a `meState` (`waiting`, `racing`, `pit`,
+`retired`, `finished`, `ended`) that picks the layout, the cars either side among
+those still running, tyre sets and per-corner wear (only while racing, and only
+with Your Telemetry public), and the driver's line from the classification once
+there is one. `web/worker/access.ts` reads the viewer's Discord id out of
 the Access JWT assertion's `custom.discord_id` claim (see `DEPLOYMENT.md` for
 the Cloudflare-side OIDC-claims configuration this depends on).
 `web/worker/matching.ts` fuzzy-matches that viewer against the live session's

@@ -1,6 +1,5 @@
 import type {
   CarDamageRow,
-  PersonalFrameRow,
   RosterEntry,
   SessionRow,
   SessionTimelineRow,
@@ -42,35 +41,6 @@ export function rosterEntry(overrides: Partial<RosterEntry> = {}): RosterEntry {
     team_display_name: "Red Bull Racing",
     ...overrides,
   } as RosterEntry;
-}
-
-export function personalFrameRow(overrides: Partial<PersonalFrameRow> = {}): PersonalFrameRow {
-  return {
-    user_id: 1,
-    car_index: 0,
-    driver_name: "Driver One",
-    team_name: "MCLAREN_26",
-    team_display_name: "McLaren '26",
-    race_number: 4,
-    position: 3,
-    current_lap_num: 12,
-    gap_to_car_ahead_ms: 850,
-    gap_to_car_behind_ms: 1200,
-    overtake_available: true,
-    overtake_active: false,
-    actual_tyre_compound: 20,
-    visual_tyre_compound: 16,
-    tyres_age_laps: 5,
-    ahead_driver_name: "Driver Ahead",
-    ahead_team_name: "FERRARI",
-    ahead_visual_tyre_compound: 17,
-    ahead_tyres_age_laps: 8,
-    behind_driver_name: "Driver Behind",
-    behind_team_name: "MERCEDES",
-    behind_visual_tyre_compound: 18,
-    behind_tyres_age_laps: 3,
-    ...overrides,
-  } as PersonalFrameRow;
 }
 
 export function carDamageRow(overrides: Partial<CarDamageRow> = {}): CarDamageRow {

@@ -17,6 +17,7 @@ function row(overrides: Partial<LiveDriverRow> = {}): LiveDriverRow {
     race_number: 4,
 
     position: 1,
+    grid_position: 1,
     current_lap_num: 12,
     sector: 0,
     lap_distance: 1234.5,
@@ -46,6 +47,8 @@ function row(overrides: Partial<LiveDriverRow> = {}): LiveDriverRow {
 
     overtake_active: false,
     best_lap_time_ms: 83456,
+    frame_at: new Date("2026-08-19T18:10:00Z"),
+    retirement_reason: null,
     ...overrides,
   };
 }

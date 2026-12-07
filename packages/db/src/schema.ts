@@ -380,6 +380,7 @@ export interface LiveDriverRow {
   race_number: number;
 
   position: number | null;
+  grid_position: number | null;
   current_lap_num: number | null;
   /** Raw Sector code — resolve with `enumFromCode(SECTOR_CODES, …)`. */
   sector: number | null;
@@ -414,6 +415,11 @@ export interface LiveDriverRow {
 
   /** This driver's personal-best lap this session, or null if none yet. */
   best_lap_time_ms: number | null;
+
+  /** Timestamp of the car's newest frame; null when the car has no frame this session. */
+  frame_at: Date | null;
+  /** Reason of the car's confirmed retirement, or null. */
+  retirement_reason: string | null;
 }
 
 /**
@@ -456,63 +462,12 @@ export interface PositionRow {
   current_lap_num: number | null;
   pit_status: number | null;
   result_status: number | null;
+  timestamp: Date;
 }
 
 // ---------------------------------------------------------------------------
 // telemetry — personal view (/me)
 // ---------------------------------------------------------------------------
-
-/**
- * The viewer's own latest telemetry.car_frame row, joined to the cars at
- * position ± 1 for the battle panel. `ahead_*`/`behind_*` fields are null
- * when the viewer holds P1 or last place respectively.
- */
-export interface PersonalFrameRow {
-  user_id: number;
-  car_index: number;
-  driver_name: string;
-  team_name: string;
-  team_display_name: string;
-  race_number: number;
-
-  position: number | null;
-  current_lap_num: number | null;
-  gap_to_car_ahead_ms: number | null;
-  gap_to_car_behind_ms: number | null;
-
-  /** The 2026 Boost — replaced fixed DRS zones with an on-demand overtaking aid. */
-  overtake_available: boolean | null;
-  overtake_active: boolean | null;
-
-  /** Raw enum codes — see `*_CODES` in ./enums. */
-  actual_tyre_compound: number | null;
-  visual_tyre_compound: number | null;
-  tyres_age_laps: number | null;
-
-  ahead_driver_name: string | null;
-  ahead_team_name: string | null;
-  /** Raw VisualTyreCompound code. */
-  ahead_visual_tyre_compound: number | null;
-  ahead_tyres_age_laps: number | null;
-
-  behind_driver_name: string | null;
-  behind_team_name: string | null;
-  /** Raw VisualTyreCompound code. */
-  behind_visual_tyre_compound: number | null;
-  behind_tyres_age_laps: number | null;
-}
-
-/** A `PersonalFrameRow` with its enum codes resolved to member names. */
-export interface PersonalFrame
-  extends Omit<
-    PersonalFrameRow,
-    "actual_tyre_compound" | "visual_tyre_compound" | "ahead_visual_tyre_compound" | "behind_visual_tyre_compound"
-  > {
-  actual_tyre_compound: ActualTyreCompound | null;
-  visual_tyre_compound: VisualTyreCompound | null;
-  ahead_visual_tyre_compound: VisualTyreCompound | null;
-  behind_visual_tyre_compound: VisualTyreCompound | null;
-}
 
 /**
  * telemetry.car_frame_damage, narrowed to the per-corner tyre wear the
@@ -564,7 +519,10 @@ export interface PenaltyEventRow {
   overall_frame_identifier: number;
   session_time: number;
   driver_name: string;
+  team_name: string | null;
   other_driver_name: string | null;
+  lap_num: number | null;
+  places_gained: number | null;
   penalty_type: string;
   infringement_type: string;
   time_seconds: number | null;
@@ -575,6 +533,7 @@ export interface RetirementEventRow {
   overall_frame_identifier: number;
   session_time: number;
   driver_name: string;
+  team_name: string | null;
   reason: string;
 }
 
@@ -583,6 +542,7 @@ export interface FastestLapEventRow {
   overall_frame_identifier: number;
   session_time: number;
   driver_name: string;
+  team_name: string | null;
   /** Seconds, per the Event packet — unlike every *_ms column elsewhere. */
   lap_time: number;
 }

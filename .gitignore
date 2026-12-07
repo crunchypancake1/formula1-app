@@ -20,3 +20,6 @@ certs/
 # OS
 .DS_Store
 Thumbs.db
+
+# Built client bundle
+web/public/build/

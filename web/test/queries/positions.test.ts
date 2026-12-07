@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { PositionRow } from "@f1/db";
-import { resolvePosition } from "../../worker/queries/positions";
+import { onTrackPositions, resolvePosition } from "../../worker/queries/positions";
 
 function row(overrides: Partial<PositionRow> = {}): PositionRow {
   return {
@@ -11,6 +11,7 @@ function row(overrides: Partial<PositionRow> = {}): PositionRow {
     current_lap_num: 12,
     pit_status: 0,
     result_status: 2,
+    timestamp: new Date("2026-08-19T18:10:00Z"),
     ...overrides,
   };
 }
@@ -40,5 +41,25 @@ describe("resolvePosition", () => {
   it("resolves the pit and retirement states the motion model freezes on", () => {
     expect(resolvePosition(row({ pit_status: 2 })).pit_status).toBe("IN_PIT_AREA");
     expect(resolvePosition(row({ result_status: 7 })).result_status).toBe("RETIRED");
+  });
+});
+
+describe("onTrackPositions", () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 7, 19, 18, 10, s));
+
+  it("drops a car whose newest frame trails the field's by more than the stale window", () => {
+    const out = onTrackPositions([
+      row({ user_id: 1, timestamp: at(30) }),
+      row({ user_id: 2, timestamp: at(25) }),
+      row({ user_id: 3, timestamp: at(5) }),
+    ]);
+
+    expect(out.map((p) => p.user_id)).toEqual([1, 2]);
+  });
+
+  it("drops retired cars even when their last frame is fresh", () => {
+    const out = onTrackPositions([row({ user_id: 1 }), row({ user_id: 2, result_status: 7 })]);
+
+    expect(out.map((p) => p.user_id)).toEqual([1]);
   });
 });

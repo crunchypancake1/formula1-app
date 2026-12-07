@@ -257,13 +257,16 @@ export interface RaceClassificationRow {
   /** Null when no valid lap was set. */
   best_lap_time_ms: number | null;
   game_points: number | null;
-  total_race_time: number;
+  /** Null on derived rows when a lap is missing. */
+  total_race_time: number | null;
   penalties_time: number;
   num_penalties: number;
   num_tyre_stints: number;
   tyre_stints_actual: number[];
   tyre_stints_visual: number[];
   tyre_stints_end_laps: number[];
+  /** 'derived' when the listener built the row from frames because the game sent no classification. */
+  source: "game" | "derived";
   created_at: Date;
 }
 

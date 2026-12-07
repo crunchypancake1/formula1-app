@@ -174,8 +174,11 @@ class TestLapCompletionIgnoresInLapStatus:
         _session(dispatcher, 1.0, 1, session_type=QUALIFYING)
         _send_participants(dispatcher)
         _lap_data(dispatcher, 50.0, 3000, current_lap_num=1, driver_status=2)
-        _lap_data(dispatcher, 140.0, 8400, current_lap_num=2, driver_status=2)
-        _lap_data(dispatcher, 140.1, 8406, current_lap_num=2, driver_status=2)
+        _lap_data(dispatcher, 140.0, 8400, current_lap_num=2, driver_status=2, last_lap_times={0: 90000, 1: 90100})
+        _lap_data(dispatcher, 140.1, 8406, current_lap_num=2, driver_status=2, last_lap_times={0: 90000, 1: 90100})
+        assert tyre_sets.call_count("on_lap_complete") == 0
+        _lap_data(dispatcher, 230.0, 13800, current_lap_num=3, driver_status=2, last_lap_times={0: 91000, 1: 91100})
+        _lap_data(dispatcher, 230.1, 13806, current_lap_num=3, driver_status=2, last_lap_times={0: 91000, 1: 91100})
         assert tyre_sets.call_count("on_lap_complete") == 2
 
 
@@ -256,3 +259,112 @@ class TestPlayerCarParked:
         _lap_data(dispatcher, 2.0, 60, result_statuses={0: 7, 1: 7})
         _lap_data(dispatcher, 2.1, 66, result_statuses={0: 7, 1: 7})
         assert dispatcher._player_car_parked.get(str(SESSION_UID)) is True
+
+
+class TestLapCompletionFromLapData:
+    def _ready(self, session_type=QUALIFYING):
+        dispatcher, *_ = _make_dispatcher()
+        _session(dispatcher, 1.0, 1, session_type=session_type)
+        _send_participants(dispatcher)
+        tyre_sets = MockRepo()
+        dispatcher._tyre_sets_service = tyre_sets
+        return dispatcher, dispatcher._lap_history_service._laps_repo, tyre_sets
+
+    def test_first_frame_only_seeds(self):
+        dispatcher, laps_repo, tyre_sets = self._ready()
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=2, last_lap_times={0: 90000, 1: 90100})
+        assert laps_repo.call_count("insert_lap_if_absent") == 0
+        assert tyre_sets.call_count("on_lap_complete") == 0
+
+    def test_lap_is_stored_with_the_previous_frames_number_and_sectors(self):
+        dispatcher, laps_repo, tyre_sets = self._ready()
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=1, last_lap_times={0: 0, 1: 0})
+        _lap_data(dispatcher, 140.0, 8400, current_lap_num=2, last_lap_times={0: 90500, 1: 0})
+        _lap_data(dispatcher, 140.1, 8406, current_lap_num=2, last_lap_times={0: 90500, 1: 0})
+        assert laps_repo.call_count("insert_lap_if_absent") == 1
+        lap = laps_repo.last_call("insert_lap_if_absent")[0][0]
+        # builder: car 0 sector1 30000, sector2 28000
+        assert lap == (str(SESSION_UID), 100, 1, 90500, 30000, 28000, 32500, True, True, True, True)
+        assert tyre_sets.call_count("on_lap_complete") == 1
+        assert tyre_sets.last_call("on_lap_complete")[0][3] == 1
+
+    def test_invalid_previous_frame_marks_the_lap_invalid(self):
+        dispatcher, laps_repo, _ = self._ready()
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=1, last_lap_times={0: 0, 1: 0}, invalid_cars={0})
+        _lap_data(dispatcher, 140.0, 8400, current_lap_num=2, last_lap_times={0: 90500, 1: 0})
+        _lap_data(dispatcher, 140.1, 8406, current_lap_num=2, last_lap_times={0: 90500, 1: 0})
+        assert laps_repo.last_call("insert_lap_if_absent")[0][0][7] is False
+
+    def test_final_lap_completes_without_a_lap_number_increment(self):
+        dispatcher, laps_repo, tyre_sets = self._ready()
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=3, last_lap_times={0: 90000, 1: 90100})
+        _lap_data(dispatcher, 140.0, 8400, current_lap_num=3, last_lap_times={0: 91234, 1: 90100})
+        _lap_data(dispatcher, 140.1, 8406, current_lap_num=3, last_lap_times={0: 91234, 1: 90100})
+        assert laps_repo.call_count("insert_lap_if_absent") == 1
+        lap = laps_repo.last_call("insert_lap_if_absent")[0][0]
+        assert lap[2] == 3 and lap[3] == 91234
+        assert tyre_sets.last_call("on_lap_complete")[0][3] == 3
+
+    def test_flashback_reseeds_the_state(self):
+        dispatcher, laps_repo, _ = self._ready()
+        _lap_data(dispatcher, 50.0, 3000, current_lap_num=2, last_lap_times={0: 90000, 1: 90100})
+        dispatcher.handle_packet(build_event_flbk(
+            session_uid=SESSION_UID, session_time=60.0, frame_id=3600,
+            flashback_frame_identifier=100, flashback_session_time=40.0,
+        ))
+        _lap_data(dispatcher, 41.0, 3700, current_lap_num=1, last_lap_times={0: 95000, 1: 90100})
+        assert laps_repo.call_count("insert_lap_if_absent") == 0
+
+
+class TestDerivedClassificationTrigger:
+    def _ready(self, session_type=15):
+        dispatcher, *_ = _make_dispatcher()
+        clock = [0.0]
+        dispatcher._clock = lambda: clock[0]
+        _session(dispatcher, 1.0, 1, session_type=session_type)
+        _send_participants(dispatcher)
+        repo = dispatcher._final_classification_service._final_classification_repo
+        return dispatcher, repo, clock
+
+    def _send(self, dispatcher):
+        dispatcher.handle_packet(build_event_send(session_uid=SESSION_UID, session_time=22.0, frame_id=1320))
+
+    def test_race_without_a_classification_is_derived_after_the_delay(self):
+        dispatcher, repo, clock = self._ready()
+        self._send(dispatcher)
+        clock[0] = 59.0
+        dispatcher.on_idle()
+        assert repo.call_count("final_frame_state") == 0
+        clock[0] = 61.0
+        dispatcher.on_idle()
+        assert repo.call_count("backfill_laps_from_frames") == 1
+
+    def test_derivation_runs_once(self):
+        dispatcher, repo, clock = self._ready()
+        self._send(dispatcher)
+        clock[0] = 61.0
+        dispatcher.on_idle()
+        dispatcher.on_idle()
+        assert repo.call_count("backfill_laps_from_frames") == 1
+
+    def test_a_received_classification_prevents_derivation(self):
+        dispatcher, repo, clock = self._ready()
+        self._send(dispatcher)
+        dispatcher._final_classification_service._processed_sessions.add(str(SESSION_UID))
+        clock[0] = 61.0
+        dispatcher.on_idle()
+        assert repo.call_count("backfill_laps_from_frames") == 0
+
+    def test_qualifying_is_never_derived(self):
+        dispatcher, repo, clock = self._ready(session_type=QUALIFYING)
+        self._send(dispatcher)
+        clock[0] = 61.0
+        dispatcher.on_idle()
+        assert repo.call_count("backfill_laps_from_frames") == 0
+
+    def test_a_packet_also_runs_due_derivations(self):
+        dispatcher, repo, clock = self._ready()
+        self._send(dispatcher)
+        clock[0] = 61.0
+        _lap_data(dispatcher, 23.0, 1400)
+        assert repo.call_count("backfill_laps_from_frames") == 1

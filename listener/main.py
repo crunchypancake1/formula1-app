@@ -155,6 +155,9 @@ def main():
     # Replay any dead-letter files from previous runs
     final_classification_service.replay_dead_letters()
 
+    # Races that ended while the listener was down get their derived classification now.
+    final_classification_service.derive_missing(min_age_seconds=60.0)
+
     # Set up graceful shutdown
     def signal_handler(sig, frame):
         logger.info("Received shutdown signal, closing connection pool")
@@ -174,7 +177,10 @@ def main():
     )
 
     try:
-        start_udp_server(get_listen_ip(), get_listen_port(), packet_handler, logger)
+        start_udp_server(
+            get_listen_ip(), get_listen_port(), packet_handler, logger,
+            on_idle=dispatcher.on_idle,
+        )
     except Exception as e:
         logger.error(f"UDP server error: {e}", exc_info=True)
         postgres_client.close()

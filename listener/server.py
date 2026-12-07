@@ -3,7 +3,7 @@ import queue
 import socket
 import threading
 import time
-from typing import Callable
+from typing import Callable, Optional
 
 # Largest F1 26 packet is 1470 bytes; 4096 leaves comfortable headroom
 _DEFAULT_BUFFER_SIZE = 4096
@@ -73,10 +73,19 @@ def _process_packets(
     packets: "queue.Queue[bytes | None]",
     packet_handler: Callable[[bytes], None],
     logger: logging.Logger,
+    on_idle: Optional[Callable[[], None]] = None,
 ) -> None:
     """Hand queued datagrams to the handler until the sentinel arrives."""
     while True:
-        data = packets.get()
+        try:
+            data = packets.get(timeout=1.0)
+        except queue.Empty:
+            if on_idle is not None:
+                try:
+                    on_idle()
+                except Exception as e:
+                    logger.error("Idle handler failed: %s", e, exc_info=True)
+            continue
         if data is None:
             return
         try:
@@ -91,6 +100,7 @@ def start_udp_server(
     packet_handler,
     logger,
     queue_size: int = _DEFAULT_QUEUE_SIZE,
+    on_idle: Optional[Callable[[], None]] = None,
 ):
     """
     Start UDP server to receive telemetry packets.
@@ -106,12 +116,13 @@ def start_udp_server(
         packet_handler: Callback function to process received packets
         logger: Logger instance for logging
         queue_size: Datagrams to hold while the handler catches up
+        on_idle: Called by the worker after a second with no packets
     """
     sock = None
     packets: "queue.Queue[bytes | None]" = queue.Queue(maxsize=queue_size)
     worker = threading.Thread(
         target=_process_packets,
-        args=(packets, packet_handler, logger),
+        args=(packets, packet_handler, logger, on_idle),
         name="packet-handler",
         daemon=True,
     )

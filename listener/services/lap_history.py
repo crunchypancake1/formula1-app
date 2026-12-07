@@ -43,6 +43,31 @@ class LapHistoryService:
         # (session_uid, user_id) -> last written stint batch, same reason as _last_bests.
         self._last_stints: BoundedDict[tuple, list] = BoundedDict(500)
 
+    def record_completed_lap(
+        self,
+        session_uid: str,
+        user_id: int,
+        lap_number: int,
+        lap_time_ms: int,
+        sector1_ms: Optional[int],
+        sector2_ms: Optional[int],
+        is_valid: bool,
+    ):
+        """
+        Store a lap detected from Lap Data, unless Session History already has it.
+
+        Sector 3 is the lap time less the other two (within 2 ms of the game's own).
+        """
+        sector3 = None
+        if sector1_ms and sector2_ms:
+            remainder = lap_time_ms - sector1_ms - sector2_ms
+            sector3 = remainder if remainder > 0 else None
+        self._laps_repo.insert_lap_if_absent((
+            session_uid, user_id, lap_number, lap_time_ms,
+            sector1_ms or None, sector2_ms or None, sector3,
+            is_valid, is_valid, is_valid, is_valid,
+        ))
+
     def handle_session_history_packet(self, packet, user_map: dict[int, int]):
         """
         Process lap data from a Session History packet.

@@ -178,11 +178,28 @@ Key dispatcher behaviors, all in `dispatcher.py`:
   `CAR_FRAME_COLUMNS`; the INSERT and the service's field lookups are both
   derived from it (`COLUMN_INDEX`). Add a column there, not by counting
   placeholders.
-- **Lap completion detection**: `_check_lap_completions` diffs
-  `current_lap_num` per car frame (skipping cars in the garage; other players'
-  cars report `driver_status` "in lap" for most of an online race, so it is
-  otherwise ignored) to trigger car-setup and tyre-set snapshot
-  writes at the moment a lap ends.
+- **Lap completion detection**: `_check_lap_completions` fires on the frame
+  where a car's `m_lastLapTimeInMS` changes to a new non-zero value (skipping
+  cars in the garage; other players' cars report `driver_status` "in lap" for
+  most of an online race, so it is otherwise ignored). The completed lap's
+  number, sectors 1/2 and validity come from the *previous* frame; sector 3 is
+  the lap time minus the other two (within 2 ms of the game's). It cannot key on
+  `current_lap_num`: that stays put when a car takes the flag, so the final lap
+  never increments it. The first frame per car only seeds the state. Each
+  completion writes a `laps` row (`insert_lap_if_absent`, never overwriting) and
+  triggers the car-setup and tyre-set snapshots. Session History rows overwrite
+  these, so the game's version wins whenever it arrives.
+- **Derived race classification**: a retired player gets no Final Classification
+  or bulk Session History re-send. 60 s of wall-clock time after `SEND` on a
+  race session with no classification processed, `FinalClassificationService.
+  derive_race_classification` backfills missing laps from `car_frame` (the same
+  rule, as SQL), then builds `race_classification` rows from each car's last
+  frame (`source = 'derived'`, `game_points` NULL, `total_race_time` NULL unless
+  every lap is stored). It never overwrites; a late real classification replaces
+  derived rows (`source = 'game'`). The 60 s clock is checked by
+  `PacketDispatcher.on_idle`, which `server.py`'s worker calls after a second
+  with no packets (the receive loop still only enqueues), and at each packet.
+  `main.py` runs the same derivation at start for ended races with none.
 - **Restricted telemetry**: some fields are only visible for the player's own
   car, or hidden entirely depending on a driver's telemetry privacy setting
   (see the `f1-udp-telemetry` skill for exact per-field rules). Restricted

@@ -37,7 +37,12 @@ function padStart(value: string, width: number): string {
  * time in this schema which is milliseconds — as `m:ss.mmm` for the leader,
  * or a `+`-prefixed gap for everyone else.
  */
-function formatRaceTime(totalSeconds: number, leaderSeconds: number, isLeader: boolean): string {
+function formatRaceTime(
+  totalSeconds: number | null,
+  leaderSeconds: number,
+  isLeader: boolean
+): string {
+  if (totalSeconds === null) return "—";
   if (isLeader) return formatLapTime(Math.round(totalSeconds * 1000));
   return `+${(totalSeconds - leaderSeconds).toFixed(3)}`;
 }

@@ -20,6 +20,8 @@ def build_lap_data_packet(
     positions: list[int] | None = None,
     driver_status: int = 4,
     result_statuses: dict[int, int] | None = None,
+    last_lap_times: dict[int, int] | None = None,
+    invalid_cars: set[int] | None = None,
 ) -> bytes:
     """Build a complete Lap Data packet (header + body)."""
     header = build_header(
@@ -49,7 +51,7 @@ def build_lap_data_packet(
 
             body += struct.pack(
                 _LAP_DATA_FORMAT,
-                90000 + i * 100,       # last_lap_time_in_ms
+                (last_lap_times or {}).get(i, 90000 + i * 100),  # last_lap_time_in_ms
                 int(session_time * 1000) % 120000,  # current_lap_time_in_ms
                 30000 + i * 10,        # sector1_time_ms_part
                 0,                     # sector1_time_minutes_part
@@ -67,7 +69,7 @@ def build_lap_data_packet(
                 0,                     # pit_status (none)
                 0,                     # num_pit_stops
                 sector,                # sector
-                0,                     # current_lap_invalid (valid)
+                1 if i in (invalid_cars or ()) else 0,  # current_lap_invalid
                 0,                     # penalties
                 0,                     # total_warnings
                 0,                     # corner_cutting_warnings

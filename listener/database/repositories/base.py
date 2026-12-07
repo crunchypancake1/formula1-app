@@ -94,6 +94,21 @@ class RepositoryBase:
             self._log_write_failure(table_name, e)
             return 0
 
+    def _fetch_all(self, sql: str, params=None) -> list:
+        """Run a SELECT and return its rows; a failure is logged and reads as no rows."""
+        if not self.enabled:
+            return []
+        try:
+            with self._client.connection() as conn:
+                if conn is None:
+                    return []
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    return cur.fetchall()
+        except Exception as e:
+            self._log_write_failure("select", e)
+            return []
+
     def _delete_frames_after(
         self,
         table: str,

@@ -7,6 +7,8 @@ import time
 from typing import Optional
 
 from database.repositories import FinalClassificationRepository
+from database.repositories.base import safe_enum_name
+from enums import ActualTyreCompound, ResultStatus, VisualTyreCompound
 from enums.session_types import SessionTypeIDs
 from utils.bounded_set import BoundedSet
 
@@ -17,6 +19,16 @@ RACE_SESSION_TYPES = {
     SessionTypeIDs.RACE_3.value,
     SessionTypeIDs.SPRINT_RACE.value,
 }
+
+# result_status values for a car still in the race or past the flag
+_RUNNING_STATUSES = {ResultStatus.ACTIVE.value, ResultStatus.FINISHED.value}
+
+
+def _compound_code(enum_class, name: str) -> int:
+    """Map a stored compound name back to the game's integer ('UNKNOWN_<n>' -> n)."""
+    if name.startswith("UNKNOWN_"):
+        return int(name[len("UNKNOWN_"):])
+    return enum_class[name].value
 
 
 class FinalClassificationService:
@@ -144,6 +156,85 @@ class FinalClassificationService:
 
         self._logger.info(f"Session {session_uid} completed (Final Classification received)")
         self._processed_sessions.add(session_uid)
+
+    def has_processed(self, session_uid: str) -> bool:
+        """Whether the game's Final Classification for this session has been handled."""
+        return session_uid in self._processed_sessions
+
+    def derive_race_classification(self, session_uid: str) -> int:
+        """
+        Build and store a race classification from the session's recorded frames.
+
+        Used when the game sends none (a retired player gets no results telemetry).
+        Existing rows, including the game's, are never overwritten. Returns the
+        number of rows derived.
+        """
+        repo = self._final_classification_repo
+        repo.backfill_laps_from_frames(session_uid)
+
+        frames = repo.final_frame_state(session_uid)
+        if not frames:
+            return 0
+        lap_stats = repo.lap_stats(session_uid)
+        penalty_counts = repo.penalty_counts(session_uid)
+        retirement_reasons = repo.latest_retirement_reasons(session_uid)
+        stints = repo.tyre_stints(session_uid)
+
+        rows = []
+        for f in frames:
+            user_id = f["user_id"]
+            status = f["result_status"]
+            stats = lap_stats.get(user_id)
+            num_laps = stats["num_laps"] if stats else 0
+            total = (
+                stats["total_ms"] / 1000.0
+                if stats and stats["contiguous"] and stats["total_ms"] is not None
+                else None
+            )
+            user_stints = stints.get(user_id, [])
+            running = status in _RUNNING_STATUSES
+            rows.append({
+                "session_uid": session_uid,
+                "user_id": user_id,
+                "_sort": (0 if running else 1, -num_laps, f["position"] or 255),
+                "num_laps": num_laps,
+                "grid_position": f["grid_position"] or 0,
+                "num_pit_stops": f["num_pit_stops"] or 0,
+                "result_status": safe_enum_name(ResultStatus, status or 0, self._logger),
+                "result_reason": None if running else retirement_reasons.get(user_id),
+                "best_lap_time_ms": stats["best_lap_time_ms"] if stats else None,
+                "total_race_time": total,
+                "penalties_time": f["penalties_seconds"] or 0,
+                "num_penalties": penalty_counts.get(user_id, 0),
+                "num_tyre_stints": len(user_stints),
+                "tyre_stints_actual": [_compound_code(ActualTyreCompound, st[1]) for st in user_stints],
+                "tyre_stints_visual": [_compound_code(VisualTyreCompound, st[2]) for st in user_stints],
+                "tyre_stints_end_laps": [st[0] for st in user_stints],
+            })
+
+        rows.sort(key=lambda r: r["_sort"])
+        for position, row in enumerate(rows, start=1):
+            row["position"] = position
+            del row["_sort"]
+
+        repo.insert_derived_race_classification_batch(rows)
+        self._logger.info(
+            "Session %s: no Final Classification — derived %d results", session_uid, len(rows)
+        )
+        return len(rows)
+
+    def derive_missing(self, min_age_seconds: float) -> None:
+        """Derive a classification for every ended race that has none (startup pass)."""
+        for session_uid in self._final_classification_repo.sessions_missing_classification(
+            min_age_seconds
+        ):
+            try:
+                self.derive_race_classification(session_uid)
+            except Exception as e:
+                self._logger.error(
+                    "Session %s: deriving the classification failed: %s", session_uid, e,
+                    exc_info=True,
+                )
 
     def _write_dead_letter(self, session_uid: str, classifications: list, is_race: bool):
         if not self._dead_letter_dir:

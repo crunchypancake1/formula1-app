@@ -34,6 +34,7 @@ from packets.packet_header import (
     PacketValidationError,
     validate_packet_header,
 )
+from services.car_frame import _split_time_ms
 from services import (
     CarFrameService,
     CarSetupService,
@@ -81,8 +82,24 @@ _RUNNING_RESULT_STATUSES: Set[int] = {2, 3}
 # Wall-clock seconds an RTMT is held; it is written only if the car is still out at the end.
 _RETIREMENT_CONFIRM_WINDOW = 5.0
 
+# Wall-clock seconds after SEND before a race with no Final Classification gets a derived one.
+_DERIVED_CLASSIFICATION_DELAY = 60.0
+
 # Lap Data m_driverStatus "in garage".
 _IN_GARAGE = 0
+
+
+class _LapState:
+    """What the previous Lap Data frame showed for one car, for lap completion detection."""
+
+    __slots__ = ("last_lap_ms", "lap_num", "sector1_ms", "sector2_ms", "invalid")
+
+    def __init__(self, last_lap_ms: int, lap_num: int, sector1_ms: int, sector2_ms: int, invalid: bool):
+        self.last_lap_ms = last_lap_ms
+        self.lap_num = lap_num
+        self.sector1_ms = sector1_ms
+        self.sector2_ms = sector2_ms
+        self.invalid = invalid
 
 
 class _PendingRetirement:
@@ -148,9 +165,10 @@ class PacketDispatcher:
         self._user_maps: BoundedDict[str, dict[int, int]] = BoundedDict(200)
         # session_uid -> bool (True = race under way, or a non-race session)
         self._race_started: BoundedDict[str, bool] = BoundedDict(200)
-        # Sessions where final classification (Packet 8) has been received.
-        # (session_uid, user_id) -> last seen lap number, for lap completion detection
-        self._last_lap_nums: BoundedDict[tuple, int] = BoundedDict(500)
+        # (session_uid, user_id) -> previous frame's lap state, for lap completion detection
+        self._lap_states: BoundedDict[tuple, _LapState] = BoundedDict(500)
+        # session_uid -> clock time after which a missing Final Classification is derived
+        self._derive_due: dict[str, float] = {}
         # Sessions that have sent SEND; their frame packets are no longer recorded.
         self._ended_sessions = BoundedSet(max_size=100)
         # session_uid -> last header session_time, for formation-lap reset detection
@@ -204,10 +222,35 @@ class PacketDispatcher:
                 )
         return ok
 
+    def on_idle(self) -> None:
+        """Run time-based work; called when no packet has arrived for a while."""
+        with self._lock:
+            try:
+                self._run_due_derivations()
+            except Exception as e:
+                self._logger.error(f"Error in idle tick: {e}", exc_info=True)
+
+    def _run_due_derivations(self) -> None:
+        if not self._derive_due:
+            return
+        now = self._clock()
+        for session_uid in [uid for uid, due in self._derive_due.items() if due <= now]:
+            del self._derive_due[session_uid]
+            if self._final_classification_service.has_processed(session_uid):
+                continue
+            try:
+                self._final_classification_service.derive_race_classification(session_uid)
+            except Exception as e:
+                self._logger.error(
+                    "Session %s: deriving the classification failed: %s", session_uid, e,
+                    exc_info=True,
+                )
+
     def handle_packet(self, data: bytes):
         """Parse a UDP packet and route it to the appropriate handler."""
         with self._lock:
             try:
+                self._run_due_derivations()
                 if len(data) < PACKET_HEADER_FORMAT_SIZE:
                     self._logger.warning(f"Packet too short: {len(data)} bytes")
                     return
@@ -292,6 +335,10 @@ class PacketDispatcher:
                             self._frame_buffer.flush_session(session_uid)
                             self._ended_sessions.add(session_uid)
                             self._drop_pending_retirements(session_uid, user_map)
+                            if self._session_service.get_session_type(session_uid) in RACE_SESSION_TYPES:
+                                self._derive_due[session_uid] = (
+                                    self._clock() + _DERIVED_CLASSIFICATION_DELAY
+                                )
                         elif event_code == "FLBK":
                             self._handle_flashback(session_uid, packet)
                         elif event_code == "LGOT":
@@ -487,10 +534,9 @@ class PacketDispatcher:
         if self._motion_ex_service is not None:
             self._motion_ex_service.discard_after(session_uid, rewind_to, session_start)
 
-        # Lap-completion detection tracks the highest lap number seen; after a
-        # rewind those counters are ahead of reality.
-        for key in [k for k in self._last_lap_nums.keys() if k[0] == session_uid]:
-            self._last_lap_nums[key] = 0
+        # After a rewind the tracked lap state is ahead of reality; the next frame re-seeds it.
+        for key in [k for k in self._lap_states.keys() if k[0] == session_uid]:
+            self._lap_states.pop(key)
 
         self._events_service.record_flashback(
             session_uid,
@@ -605,7 +651,13 @@ class PacketDispatcher:
         user_map: dict[int, int],
         lap_data_list,
     ):
-        """Detect lap completions and notify the setup and tyre-set services."""
+        """
+        Detect lap completions, store the lap, and notify the setup and tyre-set services.
+
+        A lap ends on the frame where m_lastLapTimeInMS changes to a new non-zero
+        value. current_lap_num cannot be the trigger: it stays put when a car takes
+        the flag, so the final lap never increments it.
+        """
         for car_index, lap_data in enumerate(lap_data_list):
             user_id = user_map.get(car_index)
             if user_id is None:
@@ -617,20 +669,33 @@ class PacketDispatcher:
                 continue
 
             key = (session_uid, user_id)
-            current_lap = lap_data.current_lap_num
-            last_lap: int = self._last_lap_nums.get(key) or 0
+            previous = self._lap_states.get(key)
+            last_lap_ms = lap_data.last_lap_time_in_ms
+            self._lap_states[key] = _LapState(
+                last_lap_ms,
+                lap_data.current_lap_num,
+                _split_time_ms(lap_data.sector1_time_minutes_part, lap_data.sector1_time_ms_part),
+                _split_time_ms(lap_data.sector2_time_minutes_part, lap_data.sector2_time_ms_part),
+                bool(lap_data.current_lap_invalid),
+            )
 
-            if current_lap > last_lap and last_lap > 0:
-                completed_lap = last_lap
-                track_id = self._session_service.get_track_id(session_uid)
+            if previous is None or last_lap_ms == 0 or last_lap_ms == previous.last_lap_ms:
+                continue
+            completed_lap = previous.lap_num
+            if completed_lap <= 0:
+                continue
 
-                if track_id is not None and self._car_setup_service is not None:
-                    self._car_setup_service.on_lap_complete(
-                        session_uid, user_id, completed_lap, track_id,
-                    )
-                if self._tyre_sets_service is not None:
-                    self._tyre_sets_service.on_lap_complete(
-                        session_uid, user_id, car_index, completed_lap,
-                    )
+            self._lap_history_service.record_completed_lap(
+                session_uid, user_id, completed_lap, last_lap_ms,
+                previous.sector1_ms, previous.sector2_ms, not previous.invalid,
+            )
 
-            self._last_lap_nums[key] = current_lap
+            track_id = self._session_service.get_track_id(session_uid)
+            if track_id is not None and self._car_setup_service is not None:
+                self._car_setup_service.on_lap_complete(
+                    session_uid, user_id, completed_lap, track_id,
+                )
+            if self._tyre_sets_service is not None:
+                self._tyre_sets_service.on_lap_complete(
+                    session_uid, user_id, car_index, completed_lap,
+                )

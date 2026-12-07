@@ -1,5 +1,6 @@
 import type { BoardRow } from "../../shared/board";
-import { displayEnum } from "../shared/format";
+import type { EliminatedInfo } from "../../shared/api";
+import { displayEnum, formatLapTime, segmentLabel } from "../shared/format";
 
 export type Trend = "closing" | "opening" | "steady";
 
@@ -42,4 +43,20 @@ export function penaltySummary(row: Pick<BoardRow, "total_warnings" | "penalties
   if (row.total_warnings) parts.push(`${row.total_warnings} ${row.total_warnings === 1 ? "warning" : "warnings"}`);
   if (row.penalties_seconds) parts.push(`+${row.penalties_seconds}s`);
   return parts.length ? parts.join(" · ") : null;
+}
+
+/** "Out in Q1 — P17, 1:24.312" */
+export function eliminatedMessage(info: EliminatedInfo | null | undefined): string {
+  if (!info) return "You are not in this session";
+  const segment = segmentLabel(info.segment) ?? displayEnum(info.segment);
+  const detail = [info.position != null ? `P${info.position}` : null, info.best_lap_time_ms != null ? formatLapTime(info.best_lap_time_ms) : null]
+    .filter(Boolean)
+    .join(", ");
+  return `Out in ${segment}${detail ? ` — ${detail}` : ""}`;
+}
+
+/** The retired banner's second line: provisional position, or what to expect. */
+export function retiredDetail(kind: "race" | "qualifying" | "practice" | undefined, position: number | null | undefined): string {
+  if (position != null) return `Provisional position: P${position}`;
+  return `Your result appears here once the ${kind === "race" ? "race" : "session"} is classified.`;
 }

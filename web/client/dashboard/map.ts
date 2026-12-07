@@ -29,6 +29,8 @@ interface CarState {
   renderedDist: number;
   frozen: boolean;
   pit: boolean;
+  /** The board has the car in the garage (stale in qualifying/practice). */
+  idle: boolean;
   position: number | null;
 }
 
@@ -45,6 +47,7 @@ const STALE_MS = 2500;
 const FLASHBACK_JUMP_M = 200;
 const ZONE_SAMPLE_STEP = 2;
 const MAP_PADDING = 24;
+const FALLBACK_AFTER_MS = 3500;
 
 // Exactly one zone per track straddles the start/finish line, so its end
 // fraction sits below its start; both helpers unroll it onto a 0..2 line.
@@ -108,20 +111,34 @@ export class TrackMap {
   private frozenAll = false;
   private raf: number | null = null;
   private last: number | null = null;
+  private readonly abort = new AbortController();
 
   constructor(private container: HTMLElement) {
-    window.addEventListener("resize", () => this.recomputeScale());
-    window.addEventListener("orientationchange", () => this.recomputeScale());
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        if (this.raf) cancelAnimationFrame(this.raf);
-        this.raf = null;
-      } else if (!this.raf) {
-        this.last = null;
-        this.raf = requestAnimationFrame((t) => this.tick(t));
-      }
-    });
+    const { signal } = this.abort;
+    window.addEventListener("resize", () => this.recomputeScale(), { signal });
+    window.addEventListener("orientationchange", () => this.recomputeScale(), { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          if (this.raf) cancelAnimationFrame(this.raf);
+          this.raf = null;
+        } else if (!this.raf) {
+          this.last = null;
+          this.raf = requestAnimationFrame((t) => this.tick(t));
+        }
+      },
+      { signal }
+    );
     this.raf = requestAnimationFrame((t) => this.tick(t));
+  }
+
+  /** Stops the animation loop and removes the listeners; the instance is unusable afterwards. */
+  destroy(): void {
+    this.abort.abort();
+    if (this.raf !== null) cancelAnimationFrame(this.raf);
+    this.raf = null;
+    this.reset();
   }
 
   reset(): void {
@@ -228,45 +245,70 @@ export class TrackMap {
     this.leaderId = board.find((r) => r.position === 1)?.user_id ?? null;
 
     const onTrack = board.filter((r) => r.state === "running" || r.state === "pit" || r.state === "finished");
-    this.ingest(onTrack.map(toSample), performance.now());
+    this.syncMembership(onTrack, performance.now());
     await this.ensureMap(data.track);
     this.paintStatus(data.timeline?.marshal_zone_flags ?? [], status);
   }
 
-  /** Called with each `/api/positions` sample. */
-  ingestPositions(res: PositionsResponse): void {
-    if (res.live && res.positions) this.ingest(res.positions, performance.now());
+  /**
+   * The full poll owns which cars are on the map; the position poll owns how
+   * they move. A car the board has but the map doesn't is seeded here, and the
+   * full poll only moves a car when no position sample has arrived lately.
+   */
+  private syncMembership(rows: readonly BoardRow[], now: number): void {
+    const keep = new Set<number>();
+    for (const r of rows) {
+      keep.add(r.user_id);
+      const idle = r.state === "pit" && r.pit_status !== "PITTING" && r.pit_status !== "IN_PIT_AREA";
+      const pit = r.state === "pit";
+      const prior = this.cars.get(r.user_id);
+      if (!prior) {
+        if (r.lap_distance == null) continue;
+        this.cars.set(r.user_id, {
+          dist: r.lap_distance,
+          speedMps: r.speed != null && r.speed > 0 ? r.speed / 3.6 : 0,
+          sampleAt: now,
+          renderedDist: r.lap_distance,
+          frozen: pit || this.frozenAll,
+          pit,
+          idle,
+          position: r.position,
+        });
+        continue;
+      }
+      prior.idle = idle;
+      prior.pit = pit;
+      prior.position = r.position ?? prior.position;
+      prior.frozen = prior.pit || prior.idle || this.frozenAll;
+      if (now - prior.sampleAt > FALLBACK_AFTER_MS && r.lap_distance != null) this.move(prior, r.lap_distance, r.speed, now);
+    }
+    for (const id of Array.from(this.cars.keys())) if (!keep.has(id)) this.cars.delete(id);
   }
 
-  private ingest(list: readonly Sample[], now: number): void {
-    const present = new Set<number>();
-    for (const s of list) {
-      if (!this.meta.has(s.user_id)) continue;
-      present.add(s.user_id);
-      const pit = s.pit_status === "PITTING" || s.pit_status === "IN_PIT_AREA";
-      const frozen = pit || this.frozenAll;
-      const dist = s.lap_distance;
-      const prior = this.cars.get(s.user_id);
-      const speedMps = s.speed != null && s.speed > 0 ? s.speed / 3.6 : 0;
-
-      if (dist == null) {
-        if (prior) prior.frozen = true;
+  /** Called with each `/api/positions` sample; moves cars the full poll already placed. */
+  ingestPositions(res: PositionsResponse): void {
+    if (!res.live || !res.positions) return;
+    const now = performance.now();
+    for (const s of res.positions) {
+      const car = this.cars.get(s.user_id);
+      if (!car) continue;
+      car.pit = s.pit_status === "PITTING" || s.pit_status === "IN_PIT_AREA" || car.idle;
+      car.frozen = car.pit || this.frozenAll;
+      if (s.position != null) car.position = s.position;
+      if (s.lap_distance == null) {
+        car.frozen = true;
         continue;
       }
-      if (!prior) {
-        this.cars.set(s.user_id, { dist, speedMps, sampleAt: now, renderedDist: dist, frozen, pit, position: s.position ?? null });
-        continue;
-      }
-      const flashback = shortestDelta(prior.dist, dist, this.trackLength) < -FLASHBACK_JUMP_M;
-      prior.dist = dist;
-      prior.speedMps = speedMps;
-      prior.sampleAt = now;
-      prior.frozen = frozen;
-      prior.pit = pit;
-      if (s.position != null) prior.position = s.position;
-      if (flashback) prior.renderedDist = dist;
+      this.move(car, s.lap_distance, s.speed, now);
     }
-    for (const id of Array.from(this.cars.keys())) if (!present.has(id)) this.cars.delete(id);
+  }
+
+  private move(car: CarState, dist: number, speed: number | null, now: number): void {
+    const flashback = shortestDelta(car.dist, dist, this.trackLength) < -FLASHBACK_JUMP_M;
+    car.dist = dist;
+    car.speedMps = speed != null && speed > 0 ? speed / 3.6 : 0;
+    car.sampleAt = now;
+    if (flashback) car.renderedDist = dist;
   }
 
   private tick(now: number): void {
@@ -322,16 +364,4 @@ export class TrackMap {
       this.dots.delete(id);
     });
   }
-}
-
-interface Sample {
-  user_id: number;
-  lap_distance: number | null;
-  speed: number | null;
-  position: number | null;
-  pit_status: string | null;
-}
-
-function toSample(r: BoardRow): Sample {
-  return { user_id: r.user_id, lap_distance: r.lap_distance, speed: r.speed, position: r.position, pit_status: r.pit_status };
 }

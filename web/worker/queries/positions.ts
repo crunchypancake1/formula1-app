@@ -6,7 +6,7 @@ import {
   type SessionRow,
   type Sql,
 } from "@f1/db";
-import { STALE_MS } from "../../shared/board";
+import { isRetiredResult, STALE_MS } from "../../shared/board";
 
 export interface Position {
   user_id: number;
@@ -34,7 +34,7 @@ export function onTrackPositions(rows: PositionRow[]): Position[] {
   return rows
     .filter((r) => newest - r.timestamp.getTime() <= STALE_MS)
     .map(resolvePosition)
-    .filter((p) => p.result_status !== "RETIRED" && p.result_status !== "DID_NOT_FINISH" && p.result_status !== "DISQUALIFIED");
+    .filter((p) => !isRetiredResult(p.result_status));
 }
 
 /**

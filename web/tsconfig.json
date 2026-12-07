@@ -10,5 +10,6 @@
     "skipLibCheck": true,
     "esModuleInterop": true
   },
-  "include": ["worker/**/*.ts", "shared/**/*.ts", "test/**/*.ts"]
+  "include": ["worker/**/*.ts", "shared/**/*.ts", "test/**/*.ts"],
+  "exclude": ["test/client/map.test.ts", "test/client/poll.test.ts"]
 }

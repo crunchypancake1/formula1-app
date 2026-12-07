@@ -371,6 +371,12 @@ Then check:
    (M).
 5. `car_frame_damage` tyre wear after the player retires ("Tyres now 0.0%").
 
+6. Garaged qualifying cars stop sending `car_frame` rows. The stale → "pit"
+   model for qualifying and practice depends on it; a car that keeps sending
+   frames in the garage would read as running.
+7. Qualifying cutoffs (16 from Q1/SQ1, 10 from Q2/SQ2) are hard-coded for the
+   22-car grid; check what a smaller lobby uses.
+
 Repeat 1 in the next online league session, since online behaviour may differ.
 
 Also: vitest for every new pure function (ordering, lapped detection, tyre

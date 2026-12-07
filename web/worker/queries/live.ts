@@ -123,26 +123,51 @@ export async function liveDrivers(
   return rows.map(resolveLiveDriver);
 }
 
-/**
- * Drivers an earlier qualifying segment of the same weekend eliminated. Empty
- * when the session is not a later segment or the earlier one has no
- * classification yet.
- */
-export async function eliminatedDrivers(
-  sql: Sql,
-  session: Pick<SessionRow, "weekend_link" | "session_type">
-): Promise<Set<number>> {
-  const previous = PREVIOUS_SEGMENT[session.session_type];
-  const cutoff = previous ? QUALI_CUTOFFS[previous] : undefined;
-  if (!previous || !cutoff) return new Set();
+export interface SegmentResult {
+  user_id: number;
+  position: number;
+  best_lap_time_ms: number | null;
+}
 
-  const rows = await sql<{ user_id: number }[]>`
-    SELECT qc.user_id
-      FROM telemetry.sessions s
-      JOIN telemetry.qualifying_classification qc ON qc.session_uid = s.session_uid
-     WHERE s.weekend_link = ${session.weekend_link}
-       AND s.session_type = ${previous}
-       AND qc.position > ${cutoff}
+export interface PreviousSegment {
+  segment: string;
+  cutoff: number;
+  results: SegmentResult[];
+}
+
+/**
+ * The classification of the segment before this one in the same weekend. A
+ * restarted segment reuses `weekend_link`, so only the newest run that started
+ * before this session counts. Null when the session is not a later segment or
+ * the earlier one has no classification yet.
+ */
+export async function previousSegment(
+  sql: Sql,
+  session: Pick<SessionRow, "weekend_link" | "session_type" | "session_start_utc">
+): Promise<PreviousSegment | null> {
+  const segment = PREVIOUS_SEGMENT[session.session_type];
+  const cutoff = segment ? QUALI_CUTOFFS[segment] : undefined;
+  if (!segment || !cutoff) return null;
+
+  const results = await sql<SegmentResult[]>`
+    WITH prev AS (
+      SELECT s.session_uid
+        FROM telemetry.sessions s
+       WHERE s.weekend_link = ${session.weekend_link}
+         AND s.session_type = ${segment}
+         AND s.session_start_utc < ${session.session_start_utc}
+       ORDER BY s.session_start_utc DESC
+       LIMIT 1
+    )
+    SELECT qc.user_id, qc.position, qc.best_lap_time_ms
+      FROM telemetry.qualifying_classification qc
+      JOIN prev ON prev.session_uid = qc.session_uid
   `;
-  return new Set(rows.map((r) => r.user_id));
+  return results.length > 0 ? { segment, cutoff, results } : null;
+}
+
+/** Drivers below the previous segment's cutoff. */
+export function eliminatedFrom(previous: PreviousSegment | null): Set<number> {
+  if (!previous) return new Set();
+  return new Set(previous.results.filter((r) => r.position > previous.cutoff).map((r) => r.user_id));
 }

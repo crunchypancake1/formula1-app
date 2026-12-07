@@ -95,6 +95,18 @@ app.get("/api/me", async (c) => {
     const [data, sessionRoster] = await Promise.all([loadBoard(sql, session), roster(sql, session.session_uid)]);
     const me = data.board.find((r) => r.user_id === resolved.userId);
     const base = { state, resolved: true, driverName: resolved.driverName, session: pickSession(session) };
+    if (!me && data.kind === "qualifying") {
+      // The board hides eliminated drivers, so a missing row in qualifying means out of this segment.
+      const out = data.previous?.results.find((r) => r.user_id === resolved.userId);
+      return c.json<MeResponse>({
+        ...base,
+        kind: data.kind,
+        meState: "eliminated",
+        eliminated: data.previous
+          ? { segment: data.previous.segment, position: out?.position ?? null, best_lap_time_ms: out?.best_lap_time_ms ?? null }
+          : null,
+      });
+    }
     if (!me) return c.json<MeResponse>({ ...base, kind: data.kind, meState: "waiting" });
 
     const stage = meState(me, state === "ended");

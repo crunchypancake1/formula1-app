@@ -101,7 +101,10 @@ export function buildBoard(drivers: readonly LiveDriver[], ctx: BoardContext): B
     ordered = all;
   }
 
-  const leaderDistance = racing ? (live[0]?.d.total_distance ?? null) : null;
+  const leader = racing ? live[0]?.d : undefined;
+  const leaderDistance = leader?.total_distance ?? null;
+  // Once the leader has the flag its distance keeps growing on the cool-down lap, so laps down are counted by lap number instead.
+  const leaderFinished = racing && live[0]?.state === "finished";
   const fastest = !racing ? (ordered.find((a) => a.d.best_lap_time_ms !== null)?.d.best_lap_time_ms ?? null) : null;
 
   let displayed = 0;
@@ -114,7 +117,11 @@ export function buildBoard(drivers: readonly LiveDriver[], ctx: BoardContext): B
     let gapAhead: number | null;
     let down = 0;
     if (racing) {
-      down = state === "running" || state === "pit" || state === "finished" ? lapsDown(leaderDistance, d.total_distance, ctx.trackLength) : 0;
+      if (state === "running" || state === "pit") {
+        down = leaderFinished
+          ? Math.max(0, (leader?.current_lap_num ?? 0) - (d.current_lap_num ?? 0))
+          : lapsDown(leaderDistance, d.total_distance, ctx.trackLength);
+      }
       gapLeader = shown !== null && shown > 1 ? d.gap_to_leader_ms : null;
       gapAhead = shown !== null && shown > 1 ? d.gap_to_car_ahead_ms : null;
     } else {

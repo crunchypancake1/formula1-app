@@ -37,6 +37,11 @@ export function showTip(target: Element, text: string): void {
   tip.style.top = `${top}px`;
 }
 
+/** Closes the tip when the element it points at has been replaced by a re-render. */
+export function syncTip(): void {
+  if (owner && !owner.isConnected) hideTip();
+}
+
 export function initTips(): void {
   const hoverCapable = window.matchMedia("(hover: hover)").matches;
 

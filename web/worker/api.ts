@@ -8,7 +8,7 @@ import {
 } from "../shared/board";
 import { buildBoard } from "./board";
 import type { SessionInfo, TimelineInfo, TrackInfo } from "../shared/api";
-import { eliminatedDrivers, liveDrivers } from "./queries/live";
+import { eliminatedFrom, liveDrivers, previousSegment, type PreviousSegment } from "./queries/live";
 import { trackById } from "./queries/tracks";
 
 export function pickSession(s: SessionRow): SessionInfo {
@@ -41,24 +41,26 @@ export interface BoardData {
   currentLap: number | null;
   /** Rows above the cutoff line in a qualifying segment that eliminates cars. */
   cutoff: number | null;
+  /** The segment that decided who is still running, in qualifying segments after the first. */
+  previous: PreviousSegment | null;
 }
 
 /** The ordered timing tower for a session, plus the track it runs on. */
 export async function loadBoard(sql: Sql, session: SessionRow): Promise<BoardData> {
   const kind = sessionKind(session.session_type);
-  const [track, drivers, eliminated] = await Promise.all([
+  const [track, drivers, previous] = await Promise.all([
     trackById(sql, session.track_id),
     liveDrivers(sql, session),
-    kind === "qualifying" ? eliminatedDrivers(sql, session) : Promise.resolve(new Set<number>()),
+    kind === "qualifying" ? previousSegment(sql, session) : Promise.resolve(null),
   ]);
 
   const board = buildBoard(drivers, {
     kind,
     sessionType: session.session_type,
     trackLength: track?.track_length ?? null,
-    eliminated,
+    eliminated: eliminatedFrom(previous),
   });
 
   const cutoff = kind === "qualifying" ? (QUALI_CUTOFFS[session.session_type] ?? null) : null;
-  return { kind, track, board, currentLap: currentLapOf(board), cutoff };
+  return { kind, track, board, currentLap: currentLapOf(board), cutoff, previous };
 }

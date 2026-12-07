@@ -101,7 +101,7 @@ export function currentLapOf(board: readonly BoardRow[]): number | null {
   }, null);
 }
 
-export type MeState = "waiting" | "racing" | "pit" | "retired" | "finished" | "ended";
+export type MeState = "waiting" | "racing" | "pit" | "retired" | "finished" | "ended" | "eliminated";
 
 /** Which `/me` layout a driver's row calls for. */
 export function meState(row: BoardRow, ended: boolean): MeState {

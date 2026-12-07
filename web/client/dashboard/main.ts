@@ -2,7 +2,7 @@ import type { LiveResponse, PositionsResponse } from "../../shared/api";
 import { escapeHtml, formatClock } from "../shared/format";
 import { reconcile } from "../shared/keyed";
 import { ClockAnchor, startPolling } from "../shared/poll";
-import { initTips } from "../shared/tip";
+import { initTips, syncTip } from "../shared/tip";
 import { boardItems, classificationItems } from "./boardRows";
 import { defaultGapMode, gapHeading, type GapMode } from "./boardView";
 import { feedHtml, type FeedFilter } from "./feed";
@@ -100,7 +100,8 @@ function render(data: LiveResponse): void {
   if (data.state === "none" || !data.session || !data.board) {
     app.innerHTML = emptyHtml(data.error ?? null);
     sessionUid = null;
-    map?.reset();
+    map?.destroy();
+    map = null;
     clock.set(null, false);
     return;
   }
@@ -108,6 +109,7 @@ function render(data: LiveResponse): void {
   const kind = data.kind!;
   const key = `${data.session.session_uid}|${data.state === "ended" ? "final" : "live"}`;
   if (key !== sessionUid) {
+    map?.destroy();
     app.innerHTML = shell();
     sessionUid = key;
     map = new TrackMap(document.getElementById("map")!);
@@ -152,6 +154,7 @@ function render(data: LiveResponse): void {
   }
 
   void map?.update(data, status);
+  syncTip();
   last = data;
 }
 

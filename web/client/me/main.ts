@@ -4,8 +4,9 @@ import { escapeHtml, formatClock, formatGap, formatLapTime } from "../shared/for
 import { ClockAnchor, startPolling } from "../shared/poll";
 import { teamColor, teamLogoHtml, teamTextColor } from "../shared/teams";
 import { groupTyreSets, tyreIconHtml, tyreTip } from "../shared/tyres";
-import { initTips } from "../shared/tip";
-import { gapTrend, penaltySummary, pushHistory, retiredMessage, TREND_GLYPH, wearColor } from "./view";
+import { initTips, syncTip } from "../shared/tip";
+import { reconcile, type KeyedItem } from "../shared/keyed";
+import { eliminatedMessage, gapTrend, penaltySummary, pushHistory, retiredDetail, retiredMessage, TREND_GLYPH, wearColor } from "./view";
 
 const app = document.getElementById("app")!;
 const clock = new ClockAnchor();
@@ -123,50 +124,80 @@ function resultHtml(d: MeResponse, heading: string): string {
   return `<section class="panel result"><div class="panel-head"><h2>${heading}</h2>${provisional}</div><div class="result-grid">${items.join("")}</div></section>`;
 }
 
-function render(d: MeResponse): void {
-  last = d;
+function gateHtml(d: MeResponse): string | null {
   if (d.state === "none" || d.error) {
-    app.innerHTML = gate(
+    return gate(
       d.error ? "Can’t reach the live feed" : "No session right now",
       d.error ? escapeHtml(d.error) : "Your race shows up here as soon as a session you’re in starts.",
       d.error ? '<button type="button" class="retry" data-retry>Try again</button>' : ""
     );
-    return;
   }
   if (!d.resolved) {
-    app.innerHTML = gate("Not sure which car is yours", "We couldn’t confidently match your Discord account to a driver in this session.");
-    return;
+    return gate("Not sure which car is yours", "We couldn’t confidently match your Discord account to a driver in this session.");
+  }
+  if (d.meState === "eliminated") {
+    return gate(escapeHtml(eliminatedMessage(d.eliminated)), "You’re not running in this segment. The board shows who is still on track.");
   }
   if (!d.me || d.meState === "waiting") {
-    app.innerHTML = gate(
+    return gate(
       `Waiting for ${escapeHtml(d.driverName ?? "your car")}`,
       "Your car shows up here once it is out on track — after lights out in a race."
     );
+  }
+  return null;
+}
+
+/** Each panel is its own keyed node, so a poll only rewrites panels whose markup changed. */
+function panels(d: MeResponse): KeyedItem[] {
+  const back = { key: "back", html: '<a class="back-link" href="/">← Dashboard</a>' };
+  const panel = (key: string, html: string): KeyedItem => ({ key, html });
+
+  switch (d.meState) {
+    case "retired":
+      return [
+        back,
+        panel("identity", identityHtml(d)),
+        panel(
+          "banner",
+          `<section class="panel banner"><h2>${escapeHtml(retiredMessage(d.me!))}</h2><p class="muted">${retiredDetail(d.kind, d.result?.position)}</p><a class="cta" href="/">Follow the race →</a></section>`
+        ),
+      ];
+    case "finished":
+      return [back, panel("identity", identityHtml(d)), panel("result", resultHtml(d, "You took the flag"))];
+    case "ended":
+      return [
+        back,
+        panel("identity", identityHtml(d)),
+        panel("result", resultHtml(d, "Result")),
+        panel("cta", '<a class="cta" href="/">See the full classification →</a>'),
+      ];
+    default:
+      return [
+        back,
+        panel("identity", identityHtml(d)),
+        panel("battle", battleHtml(d)),
+        panel("tyresets", tyreSetsHtml(d)),
+        panel("tyresnow", tyresNowHtml(d)),
+      ];
+  }
+}
+
+function render(d: MeResponse): void {
+  last = d;
+  const gated = gateHtml(d);
+  if (gated !== null) {
+    app.innerHTML = gated;
     return;
   }
 
   clock.set(d.timeline?.session_time_left, d.timeline?.game_paused);
-  const back = '<a class="back-link" href="/">← Dashboard</a>';
-  let body: string;
-
-  switch (d.meState) {
-    case "retired":
-      body =
-        identityHtml(d) +
-        `<section class="panel banner"><h2>${escapeHtml(retiredMessage(d.me))}</h2>` +
-        `<p class="muted">${d.result?.position != null ? `Provisional position: P${d.result.position}` : "Your result appears here once the race is classified."}</p>` +
-        `<a class="cta" href="/">Follow the race →</a></section>`;
-      break;
-    case "finished":
-      body = identityHtml(d) + resultHtml(d, "You took the flag");
-      break;
-    case "ended":
-      body = identityHtml(d) + resultHtml(d, "Result") + '<a class="cta" href="/">See the full classification →</a>';
-      break;
-    default:
-      body = identityHtml(d) + battleHtml(d) + tyreSetsHtml(d) + tyresNowHtml(d);
+  let view = app.querySelector<HTMLElement>(".view");
+  if (!view) {
+    app.innerHTML = '<div class="view"></div>';
+    view = app.querySelector<HTMLElement>(".view")!;
   }
-  app.innerHTML = `<div class="view">${back}${body}</div>`;
+  reconcile(view, panels(d));
+  syncTip();
 }
 
 app.addEventListener("click", (e) => {

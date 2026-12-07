@@ -69,6 +69,13 @@ export interface TyreWear {
   tyres_wear_fr: number | null;
 }
 
+/** How an earlier qualifying segment ended for the viewer. */
+export interface EliminatedInfo {
+  segment: string;
+  position: number | null;
+  best_lap_time_ms: number | null;
+}
+
 export interface MeResponse {
   state: PageState;
   error?: string;
@@ -87,6 +94,8 @@ export interface MeResponse {
   telemetryPublic?: boolean;
   tyreSets?: TyreSetInfo[];
   damage?: TyreWear | null;
+  /** Set with `meState: "eliminated"`. */
+  eliminated?: EliminatedInfo | null;
   /** The viewer's line in the classification once the session is over. */
   result?: ClassificationRow | null;
   resultSource?: Classification["source"] | null;

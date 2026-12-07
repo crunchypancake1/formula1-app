@@ -4,29 +4,73 @@ export interface PollOptions<T> {
   onData: (data: T) => void;
   /** Called with the number of consecutive failures after each failed request. */
   onError?: (failures: number) => void;
+  /** Called after repeated non-JSON replies (an expired Access session answers with an HTML login page). */
+  reload?: () => void;
 }
 
-/** Polls `url`, never overlapping requests; a failure is reported rather than swallowed. */
-export function startPolling<T>({ url, intervalMs, onData, onError }: PollOptions<T>): { refresh: () => void } {
+const RELOAD_AFTER = 3;
+
+/** Polls `url`; one request is in flight at a time and one timer is ever pending. */
+export function startPolling<T>({
+  url,
+  intervalMs,
+  onData,
+  onError,
+  reload = () => location.reload(),
+}: PollOptions<T>): { refresh: () => void } {
   let failures = 0;
+  let nonJson = 0;
+  let inFlight = false;
+  let pending = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const tick = async () => {
+  const schedule = (delay: number) => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, delay);
+  };
+
+  async function tick(): Promise<void> {
+    if (inFlight) {
+      pending = true;
+      return;
+    }
+    inFlight = true;
     try {
-      const res = await fetch(url, { headers: { accept: "application/json" } });
+      const res = await fetch(url, { headers: { accept: "application/json" }, redirect: "manual" });
+      const isJson = res.type !== "opaqueredirect" && !res.redirected && (res.headers.get("content-type") ?? "").includes("json");
+      if (!isJson) {
+        nonJson += 1;
+        throw new Error("not json");
+      }
       const data = (await res.json()) as T;
       failures = 0;
+      nonJson = 0;
       onData(data);
     } catch {
       failures += 1;
       onError?.(failures);
+      if (nonJson >= RELOAD_AFTER) {
+        nonJson = 0;
+        reload();
+      }
+    } finally {
+      inFlight = false;
     }
-    timer = setTimeout(tick, intervalMs);
-  };
+    if (pending) {
+      pending = false;
+      schedule(0);
+    } else {
+      schedule(intervalMs);
+    }
+  }
 
   void tick();
   return {
     refresh() {
+      if (inFlight) {
+        pending = true;
+        return;
+      }
       if (timer) clearTimeout(timer);
       void tick();
     },

@@ -296,6 +296,7 @@ a { color: var(--link); }
 .show-all { margin-top: var(--s2); min-height: 44px; width: 100%; border: 1px solid var(--border); border-radius: 8px; font-size: var(--fs-13); font-weight: 600; }
 
 /* ---- /me ---- */
+.view > [data-key] { display: contents; }
 .view { max-width: 720px; margin: 0 auto; padding: var(--s4) clamp(12px, 2vw, 32px) 48px; display: grid; gap: var(--s3); }
 @media (max-width: 479px) { .view { padding: 0 0 40px; gap: var(--s2); } .back-link { padding: 0 var(--s3); } }
 .back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-dim); font-size: var(--fs-13); text-decoration: none; }

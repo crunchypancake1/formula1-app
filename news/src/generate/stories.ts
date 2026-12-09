@@ -91,24 +91,25 @@ export function rankStories(data: RaceData, an: Analysis, dossier: Dossier): Sto
 
   for (const c of fin) {
     const gain = c.grid - c.position;
-    if (gain >= 5) add("comeback", WEIGHTS.comeback + Math.min(gain, 10), `${name(c.userId)} charges from P${c.grid} to P${c.position}`, [r(c.userId), "g.up"], [c.userId], `.${slug.get(c.userId)}`);
+    if (gain >= 5) add("comeback", WEIGHTS.comeback + Math.min(gain, 10), `${name(c.userId)} charges from P${c.grid} to P${c.position}`, [r(c.userId), `d.${slug.get(c.userId)}`, "g.up"], [c.userId], `.${slug.get(c.userId)}`);
   }
   for (const c of data.result) {
     const lost = c.position - c.grid;
     if (c.grid <= 5 && (!isFinisher(c) || lost >= 5)) {
-      const ids = [r(c.userId), "q.grid", ...dossier.facts.filter((f) => f.id.startsWith("i.ret.") && f.text.includes(name(c.userId))).map((f) => f.id)];
+      const about = dossier.facts.filter((f) => (f.id.startsWith("i.ret.") && f.text.includes(name(c.userId))) || (f.id.startsWith("i.pen.") && f.userIds?.includes(c.userId)));
+      const ids = [r(c.userId), `d.${slug.get(c.userId)}`, "q.grid", ...about.map((f) => f.id)];
       add("disaster", WEIGHTS.disaster, `${name(c.userId)}, on the grid in P${c.grid}, ${isFinisher(c) ? `falls to P${c.position}` : "fails to finish"}`, ids, [c.userId], `.${slug.get(c.userId)}`);
     }
   }
 
   const factsAbout = (prefix: string) => dossier.facts.filter((f) => f.id.startsWith(prefix));
-  for (const f of factsAbout("i.col.").slice(0, 2)) {
-    add("collision", WEIGHTS.collision, f.text, [f.id], [], `.${f.id}`);
+  for (const f of factsAbout("i.col.").slice(0, 3)) {
+    const ids = f.userIds ?? [];
+    add("collision", WEIGHTS.collision, f.text, [f.id, ...ids.flatMap((u) => [r(u), `d.${slug.get(u)}`])], ids, `.${f.id}`);
   }
   for (const f of factsAbout("i.pen.")) {
-    const who = data.penalties[Number(f.id.split(".")[2]) - 1];
-    const res = who && data.result.find((x) => x.userId === who.userId);
-    if (res && res.penaltySec > 0) add("penaltyMoved", WEIGHTS.penaltyMoved, f.text, [f.id, r(res.userId)], [res.userId], `.${f.id}`);
+    const u = f.userIds?.[0];
+    if (u !== undefined) add("penaltyMoved", WEIGHTS.penaltyMoved, f.text, [f.id, r(u), `d.${slug.get(u)}`], [u], `.${f.id}`);
   }
   for (const f of factsAbout("i.late.").slice(0, 1)) add("latePass", WEIGHTS.latePass, f.text, [f.id], [], `.${f.id}`);
 

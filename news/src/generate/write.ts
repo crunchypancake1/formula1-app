@@ -6,7 +6,9 @@ import { EXEMPLAR, MAX_WORDS, MIN_WORDS, STYLE_GUIDE } from "./style";
 /** The facts the writer sees: everything the plan cites plus the race basics. */
 export function factsForPlan(plan: Plan, dossier: Dossier): Fact[] {
   const wanted = new Set(plan.sections.flatMap((s) => s.factIds));
-  return dossier.facts.filter((f) => f.id.startsWith("m.") || wanted.has(f.id));
+  const featured = new Set(dossier.roster.filter((r) => wanted.has(`r.${r.slug}`)).map((r) => r.userId));
+  const about = (f: Fact) => f.userIds?.some((u) => featured.has(u)) ?? false;
+  return dossier.facts.filter((f) => f.id.startsWith("m.") || wanted.has(f.id) || about(f));
 }
 
 function system(): string {

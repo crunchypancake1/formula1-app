@@ -6,6 +6,7 @@ import { loadData } from "./data";
 import { buildDossier, type Dossier } from "./dossier";
 import { fallbackPlan, parsePlan, PLAN_SCHEMA, planMessages, validatePlan, type Plan } from "./plan";
 import { rankStories, type Story } from "./stories";
+import { parseVerdict, removeSentences, sentencesOf, VERDICT_SCHEMA, verifyMessages } from "./verify";
 import { reviseMessages, factsForPlan, writeMessages } from "./write";
 
 const STEP = { retries: { limit: 2, delay: "15 seconds", backoff: "exponential" }, timeout: "5 minutes" } as const;
@@ -20,6 +21,7 @@ export interface Trace {
   revisedRaw: string | null;
   problemsAfterRevision: string[] | null;
   droppedParagraphs: number;
+  unsupported: string[];
   article: GeneratedArticle | null;
   error: string | null;
   usage: Usage;
@@ -90,6 +92,7 @@ export async function runPipeline({ env, step, connect, sessionUid }: GenerateIn
     revisedRaw: null,
     problemsAfterRevision: null,
     droppedParagraphs: 0,
+    unsupported: [],
     article: null,
     error: null,
     usage,
@@ -105,6 +108,22 @@ export async function runPipeline({ env, step, connect, sessionUid }: GenerateIn
   let draft = parseDraft(written.text);
   let problems: Problem[] = draft ? checkDraft(draft, ctx) : [{ kind: "format", message: "The answer did not follow the format: HEADLINE:, STANDFIRST:, a line with ---, then the article." }];
   base.problems = messages(problems);
+
+  const verify = async (label: string, body: string) => {
+    const sentences = sentencesOf(body);
+    const verdict = await step.do(label, STEP, async () => {
+      const r = await callModel(env, { model: env.PLANNER_MODEL, messages: verifyMessages(sentences, dossier.facts), maxTokens: 2500, effort: "low", jsonSchema: VERDICT_SCHEMA });
+      return { text: r.text, usage: r.usage };
+    });
+    usage = addUsage(usage, verdict.usage);
+    const flagged = parseVerdict(verdict.text, sentences.length);
+    return { sentences, flagged };
+  };
+  if (draft) {
+    const v = await verify("verify", draft.body);
+    problems = [...problems, ...v.flagged.map((u) => ({ kind: "banned" as const, message: `The sentence "${stripCitations(v.sentences[u.n - 1].raw).slice(0, 80)}..." states something its cited facts do not support (${u.why}). Remove it or restate only what the facts say.` }))];
+    base.problems = messages(problems);
+  }
 
   if (problems.length > 0) {
     const revised = await step.do("revise", STEP, async () => {
@@ -124,6 +143,13 @@ export async function runPipeline({ env, step, connect, sessionUid }: GenerateIn
       problems = checkDraft(second, ctx);
     }
     base.problemsAfterRevision = messages(problems);
+  }
+  if (draft && base.revisedRaw !== null) {
+    const v = await verify("verify-final", draft.body);
+    if (v.flagged.length) {
+      base.unsupported = v.flagged.map((u) => `${stripCitations(v.sentences[u.n - 1].raw)} (${u.why})`);
+      draft = { ...draft, body: removeSentences(draft.body, v.sentences, v.flagged.map((u) => u.n)) };
+    }
   }
   base.usage = usage;
 

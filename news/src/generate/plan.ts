@@ -42,8 +42,9 @@ const BRIEF = `You are the editor of a sim-racing league's news desk. Plan a rac
 - Lead with the strongest story, which is not always the winner. The first section is the lead paragraph: it names the winner and how they won, then the biggest other story, so its fact ids include the winner's own line.
 - Plan 4 to 6 body sections after the lead, in reading order, then a final "Around the field" roundup that covers every classified driver not named in an earlier section.
 - Each section lists the fact ids its paragraph will draw on. Use only ids that appear in the fact list. A driver's own line is "r.<name>".
-- At most 4 sections carry a heading; the others use null. Headings, the headline and the standfirst state what happened and carry no adjectives of judgement (no dominant, comfortable, tense, stunning).
-- Write every position and count as digits (P9, 11 places), never as words, and call no one a rookie, veteran or underdog.
+- A featured driver's section lists their "r.<name>" and "d.<name>" ids (race summary: positions, overtakes, contact, penalties) plus any "i.col", "i.pen" and "b" ids about them. Collisions and penalties explain results, so put them next to the driver they affected.
+- At most 4 sections carry a heading; the others use null. Headings state what happened.
+- Write every position and count as digits (P9, 11 places), never as words, and call no one a rookie, veteran or underdog unless a fact says so.
 - The headline carries the story and is under 90 characters with no full stop. The standfirst is one sentence of under 35 words.
 - Do not invent anything. You are choosing and ordering facts, not writing the article.
 

@@ -35,7 +35,7 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 export function words(code: string): string {
-  return code.toLowerCase().replace(/_/g, " ");
+  return code.toLowerCase().replace(/_/g, " ").replace(/\bstop go\b/, "stop-go");
 }
 
 const TYRES: Record<number, string> = { 7: "intermediate", 8: "wet", 16: "soft", 17: "medium", 18: "hard" };

@@ -6,6 +6,8 @@ import { gap, lapTime, plural, pos, raceTime, signedPlaces, slugOf, tyre, words 
 export interface Fact {
   id: string;
   text: string;
+  /** Drivers the fact is about, when it is an incident. */
+  userIds?: number[];
 }
 
 export interface RosterEntry {
@@ -94,7 +96,7 @@ export function buildDossier(data: RaceData, an: Analysis): Dossier {
   const slug = (id: number) => roster.find((r) => r.userId === id)?.slug ?? String(id);
   const name = (id: number) => data.drivers[id]?.name ?? `driver ${id}`;
   const facts: Fact[] = [];
-  const add = (id: string, text: string) => facts.push({ id, text });
+  const add = (id: string, text: string, userIds?: number[]) => facts.push(userIds ? { id, text, userIds } : { id, text });
   const { meta } = data;
   const winner = data.result[0];
   const finishers = data.result.filter(isFinisher).length;
@@ -160,18 +162,66 @@ export function buildDossier(data: RaceData, an: Analysis): Dossier {
   });
 
   // incidents
-  const pairSeen = new Set<string>();
-  let n = 0;
+  const lapsText = (laps: number[]) => {
+    const u = [...new Set(laps)].sort((a, b) => a - b);
+    return `${u.length === 1 ? "lap" : "laps"} ${u.slice(0, 6).join(", ")}${u.length > 6 ? " and later" : ""}`;
+  };
+  const pairs = new Map<string, { a: number; b: number; laps: number[]; count: number; worst: number }>();
   for (const c of data.collisions) {
-    const key = `${[c.userId1, c.userId2].sort().join("-")}-${c.lap}`;
-    if (pairSeen.has(key) || n >= 6) continue;
-    pairSeen.add(key);
-    add(`i.col.${++n}`, `Collision: ${name(c.userId1)} and ${name(c.userId2)}${c.lap ? ` on lap ${c.lap}` : ""}${c.severity !== null ? ` (${SEVERITY[c.severity] ?? "unknown"} severity)` : ""}`);
+    if (c.lap === null || c.lap < 1) continue;
+    const [a, b] = c.userId1 < c.userId2 ? [c.userId1, c.userId2] : [c.userId2, c.userId1];
+    const key = `${a}-${b}`;
+    const p = pairs.get(key) ?? { a, b, laps: [], count: 0, worst: 0 };
+    p.laps.push(c.lap);
+    p.count++;
+    p.worst = Math.max(p.worst, c.severity ?? 0);
+    pairs.set(key, p);
   }
-  data.penalties.slice(0, 8).forEach((p, i) => {
+  [...pairs.values()]
+    .filter((p) => p.worst >= 1 || p.count >= 2)
+    .sort((x, y) => y.worst - x.worst || y.count - x.count)
+    .slice(0, 8)
+    .forEach((p, i) => {
+      add(
+        `i.col.${i + 1}`,
+        `Contact between ${name(p.a)} and ${name(p.b)}: ${plural(p.count, "collision")} (${lapsText(p.laps)}), worst ${SEVERITY[p.worst] ?? "unknown"} severity`,
+        [p.a, p.b],
+      );
+    });
+  const serious = data.penalties.filter((p) => /STOP_GO|DRIVE_THROUGH/.test(p.type) || (p.seconds ?? 0) >= 5);
+  serious.slice(0, 8).forEach((p, i) => {
     const what = p.seconds ? `${p.seconds}s ${words(p.type)}` : words(p.type);
-    add(`i.pen.${i + 1}`, `Penalty: ${name(p.userId)} ${what} for ${words(p.infringement)}${p.otherUserId ? ` involving ${name(p.otherUserId)}` : ""}${p.lap ? ` on lap ${p.lap}` : ""}`);
+    add(`i.pen.${i + 1}`, `Penalty: ${name(p.userId)} ${what} for ${words(p.infringement)}${p.otherUserId ? ` involving ${name(p.otherUserId)}` : ""}${p.lap ? ` on lap ${p.lap}` : ""}`, [p.userId]);
   });
+  for (const r of data.result) {
+    const id = r.userId;
+    const parts: string[] = [];
+    const lap1 = data.lapPositions.find((l) => l.lap === 1)?.order.indexOf(id);
+    const places = data.lapPositions.map((l) => l.order.indexOf(id) + 1).filter((x) => x > 0);
+    if (lap1 !== undefined && lap1 >= 0 && places.length) parts.push(`${pos(lap1 + 1)} after lap 1, lowest ${pos(Math.max(...places))}, highest ${pos(Math.min(...places))}`);
+    const made = data.overtakes.filter((o) => o.overtakerId === id).length;
+    const lost = data.overtakes.filter((o) => o.overtakenId === id).length;
+    if (made + lost > 0) parts.push(`${plural(made, "overtake")} made, passed ${plural(lost, "time")}`);
+    const hits = new Map<number, { laps: number[]; worst: number }>();
+    for (const c of data.collisions) {
+      if (c.lap === null || c.lap < 1 || (c.userId1 !== id && c.userId2 !== id)) continue;
+      const other = c.userId1 === id ? c.userId2 : c.userId1;
+      const h = hits.get(other) ?? { laps: [], worst: 0 };
+      h.laps.push(c.lap);
+      h.worst = Math.max(h.worst, c.severity ?? 0);
+      hits.set(other, h);
+    }
+    const cl = [...hits].filter(([, h]) => h.worst >= 1 || h.laps.length >= 2).sort((x, y) => y[1].worst - x[1].worst || y[1].laps.length - x[1].laps.length).slice(0, 3);
+    if (cl.length) parts.push(`contact with ${cl.map(([o, h]) => `${name(o)} (${plural(h.laps.length, "time")}, ${lapsText(h.laps)}, worst ${SEVERITY[h.worst]})`).join("; ")}`);
+    const pen = new Map<string, number[]>();
+    for (const p of data.penalties) {
+      if (p.userId !== id || !p.seconds) continue;
+      const k = `${p.seconds}s ${words(p.type)} for ${words(p.infringement)}`;
+      pen.set(k, [...(pen.get(k) ?? []), p.lap ?? 0]);
+    }
+    if (pen.size) parts.push(`penalties: ${[...pen].slice(0, 4).map(([k, l]) => `${k} (${lapsText(l.filter((x) => x > 0))})`).join("; ")}`);
+    if (parts.length) add(`d.${slug(id)}`, `${name(id)} in the race: ${parts.join(" · ")}`, [id]);
+  }
   // The game also sends black-flag retirements that Lap Data later contradicts; only cars classified out count.
   const out = new Set(data.result.filter((r) => r.status !== "FINISHED").map((r) => r.userId));
   const retired = new Map<number, string>();

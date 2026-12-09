@@ -396,7 +396,13 @@ network game). It has no route: a per-minute cron polls Postgres for a race whos
 creates the `race-article` Workflow instance. The Workflow runs `generate`
 (`news/src/generate/`, the contract is `news/src/contract.ts`) and then upserts the
 article by `session_uid` as `published`; a failure marks the row `failed`, which the
-site never shows. The article body is a restricted markdown subset
+site never shows. `generate` builds a dossier of
+facts in code (results, laps led, battles, per-driver incident roll-ups of collisions by
+pair, penalties with their cause, overtakes, lap-1 and lowest/highest positions), ranks
+storylines, and has `PLANNER_MODEL` outline the report; `WRITER_MODEL` writes it citing
+fact ids. Code checks numbers sentence by sentence against the cited facts, then
+`PLANNER_MODEL` verifies each sentence against its facts and the flagged ones go back for
+a single revision; whatever is still flagged afterwards is removed. The article body is a restricted markdown subset
 (`web/worker/markdown.ts`), and the result table on the page comes from
 `race_classification`, not from the model. `web` reads `news.articles` directly for
 `/news` and `/news/:slug`. `bot`'s tick posts an embed for each published, unannounced

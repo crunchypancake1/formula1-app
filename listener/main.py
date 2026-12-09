@@ -12,6 +12,7 @@ from config import (
     get_postgres_pool_max,
     get_postgres_pool_min,
     get_postgres_uri,
+    get_press_queue_settings,
 )
 from database.client import PostgresClient
 from database.repositories import (
@@ -44,6 +45,7 @@ from database.repositories import (
 from dispatcher import PacketDispatcher
 from logging_config import configure_logging
 from server import start_udp_server
+from services.race_events import RaceEventPublisher
 from services import (
     CarFrameService,
     CarSetupService,
@@ -124,11 +126,14 @@ def main():
         buttons_repo=events_buttons_repo,
         logger=logger,
     )
+    press_queue = get_press_queue_settings()
+    race_event_publisher = RaceEventPublisher(*press_queue, logger=logger) if press_queue else None
     final_classification_service = FinalClassificationService(
         final_classification_repo,
         session_service,
         logger,
         dead_letter_dir=get_dead_letter_dir(),
+        race_events=race_event_publisher,
     )
     lap_positions_service = LapPositionsService(lap_positions_repo, logger)
     car_setup_service = CarSetupService(car_setups_repo, lap_setups_repo, logger)

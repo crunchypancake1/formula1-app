@@ -10,6 +10,7 @@ from database.repositories import FinalClassificationRepository
 from database.repositories.base import safe_enum_name
 from enums import ActualTyreCompound, ResultStatus, VisualTyreCompound
 from enums.session_types import SessionTypeIDs
+from services.race_events import RaceEventPublisher
 from utils.bounded_set import BoundedSet
 
 # Session types that are races (including sprints)
@@ -19,6 +20,9 @@ RACE_SESSION_TYPES = {
     SessionTypeIDs.RACE_3.value,
     SessionTypeIDs.SPRINT_RACE.value,
 }
+
+# The races that end a weekend; the sprint has its own classification but no report of its own
+MAIN_RACE_SESSION_TYPES = RACE_SESSION_TYPES - {SessionTypeIDs.SPRINT_RACE.value}
 
 # result_status values for a car still in the race or past the flag
 _RUNNING_STATUSES = {ResultStatus.ACTIVE.value, ResultStatus.FINISHED.value}
@@ -46,7 +50,9 @@ class FinalClassificationService:
         session_service,
         logger: Optional[logging.Logger] = None,
         dead_letter_dir: Optional[str] = None,
+        race_events: Optional[RaceEventPublisher] = None,
     ):
+        self._race_events = race_events
         self._final_classification_repo = final_classification_repo
         self._session_service = session_service
         self._logger = logger or logging.getLogger(__name__)
@@ -156,6 +162,8 @@ class FinalClassificationService:
 
         self._logger.info(f"Session {session_uid} completed (Final Classification received)")
         self._processed_sessions.add(session_uid)
+        if session_type in MAIN_RACE_SESSION_TYPES:
+            self._announce_race(session_uid)
 
     def has_processed(self, session_uid: str) -> bool:
         """Whether the game's Final Classification for this session has been handled."""
@@ -221,7 +229,18 @@ class FinalClassificationService:
         self._logger.info(
             "Session %s: no Final Classification — derived %d results", session_uid, len(rows)
         )
+        # The session type isn't known here (this also runs at startup); the press Worker
+        # ignores sprints, so every derived race is announced.
+        self._announce_race(session_uid)
         return len(rows)
+
+    def _announce_race(self, session_uid: str) -> None:
+        if self._race_events is None:
+            return
+        try:
+            self._race_events.publish_race_finished(session_uid)
+        except Exception as e:
+            self._logger.error(f"Session {session_uid}: could not announce the race: {e}")
 
     def derive_missing(self, min_age_seconds: float) -> None:
         """Derive a classification for every ended race that has none (startup pass)."""

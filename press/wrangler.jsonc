@@ -1,0 +1,61 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "formula1-press",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-08-08",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // No public route: the race-finished queue is the only trigger.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "vars": {
+    "ARTICLE_MODEL": "@cf/moonshotai/kimi-k2.6",
+    "AI_GATEWAY_ID": "f1-press",
+    "SITE_URL": "https://f1.crunchypancake.com",
+    // Discord channel the article link is posted to.
+    "NEWS_CHANNEL_ID": "",
+    // "on" publishes and posts to Discord; anything else saves drafts only.
+    "ANNOUNCE": "off"
+  },
+
+  "queues": {
+    "consumers": [
+      {
+        "queue": "race-finished",
+        "max_batch_size": 1,
+        "max_retries": 3
+      }
+    ]
+  },
+
+  "workflows": [
+    {
+      "name": "race-article",
+      "binding": "RACE_ARTICLE",
+      "class_name": "RaceArticle"
+    }
+  ],
+
+  "ai": { "binding": "AI" },
+
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "ded8933c250e438cac3a2d76b2f97b5e",
+      "localConnectionString": "postgresql://postgres:changeme@localhost:7005/f1_app"
+    }
+  ],
+
+  "secrets_store_secrets": [
+    {
+      "binding": "DISCORD_BOT_TOKEN",
+      "store_id": "d947ac5bb8ef4800ac46fc59128a1a09",
+      "secret_name": "discord-bot-token"
+    }
+  ],
+
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": true }
+  }
+}

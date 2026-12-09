@@ -28,6 +28,7 @@ F1 26 (UDP :20777)
 | Live dashboard | `web/` | TypeScript, Hono | Cloudflare Workers |
 | Discord bot | `bot/` | TypeScript, Hono | Cloudflare Workers |
 | Access OIDC wrapper | `auth/` | TypeScript, Hono, jose | Cloudflare Workers |
+| Race reports | `press/` | TypeScript, Workflows, Workers AI | Cloudflare Workers |
 | Shared DB layer | `packages/db/` | TypeScript (`@f1/db`) | npm workspace |
 
 ## How it works
@@ -65,6 +66,13 @@ per live session into a single `active-session` Discord channel on a one-minute 
 slash commands over signed interaction webhooks. `auth/` is a small OIDC
 provider that lets Cloudflare Access authenticate visitors against Discord
 guild membership — it touches no telemetry data.
+
+After each league race the listener tells a Cloudflare Queue (`race-finished`),
+which starts the `press/` Worker's `race-article` Workflow: it builds the
+weekend's facts from the database through Hyperdrive, has a Workers AI model
+write the report, checks every number against the facts, saves it to
+`press.articles` and posts the link in Discord. The dashboard shows it on `/news`.
+See [press/README.md](press/README.md).
 
 ## Running it
 

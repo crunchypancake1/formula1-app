@@ -2,6 +2,7 @@ import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from services.final_classification import FinalClassificationService
 
@@ -128,3 +129,26 @@ def test_dead_letter_on_failure(tmp_path):
     # Verify dead letter file was written
     dead_letter_files = list(tmp_path.joinpath("dead-letters").glob("*.json"))
     assert len(dead_letter_files) == 1
+
+
+
+def _announcing_service(session_type, publisher):
+    return FinalClassificationService(
+        MockRepo(), MockSessionService(session_type), race_events=publisher
+    )
+
+
+def test_main_race_is_announced():
+    publisher = MagicMock()
+    _announcing_service(15, publisher).handle_final_classification_packet(
+        _make_classification_packet(session_uid=9), user_map={0: 100}
+    )
+    publisher.publish_race_finished.assert_called_once_with("9")
+
+
+def test_sprint_is_not_announced():
+    publisher = MagicMock()
+    _announcing_service(100, publisher).handle_final_classification_packet(
+        _make_classification_packet(session_uid=9), user_map={0: 100}
+    )
+    publisher.publish_race_finished.assert_not_called()

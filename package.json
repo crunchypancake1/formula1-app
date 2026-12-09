@@ -1,5 +1,5 @@
 {
   "name": "formula1-app",
   "private": true,
-  "workspaces": ["auth", "bot", "web", "packages/*"]
+  "workspaces": ["auth", "bot", "press", "web", "packages/*"]
 }

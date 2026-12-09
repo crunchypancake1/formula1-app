@@ -58,3 +58,13 @@ def get_log_path() -> str:
 
 def get_dead_letter_dir() -> str:
     return os.getenv("DEAD_LETTER_DIR", _DEFAULT_DEAD_LETTER_DIR)
+
+
+def get_press_queue_settings() -> tuple[str, str, str] | None:
+    """(account id, queue id, API token) for the race-finished queue, or None when not configured."""
+    account_id = os.getenv("CF_ACCOUNT_ID", "")
+    queue_id = os.getenv("PRESS_QUEUE_ID", "")
+    token = os.getenv("PRESS_QUEUE_TOKEN", "")
+    if not (account_id and queue_id and token):
+        return None
+    return account_id, queue_id, token

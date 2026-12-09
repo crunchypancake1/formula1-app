@@ -6,11 +6,13 @@ import { readViewer } from "./access";
 import { loadBoard, pickSession, pickTimeline, pickTrack } from "./api";
 import { renderDashboard } from "./dashboard";
 import type { WebEnv } from "./env";
+import { isSlug, NEWS_CSP, renderArticle, renderNewsIndex, renderNotFound } from "./news";
 import { renderPersonalView } from "./personalView";
 import { sessionClassification } from "./queries/classification";
 import { roster } from "./queries/entries";
 import { buildFeed, fastestLapEvents, penaltyEvents, raceControlEvents, retirementEvents } from "./queries/feed";
 import { availableTyreSets, personalDamage } from "./queries/personal";
+import { articleBySlug, latestArticles } from "./queries/news";
 import { livePositions } from "./queries/positions";
 import { latestSession } from "./queries/sessions";
 import { currentSession } from "./sessionState";
@@ -21,6 +23,35 @@ const app = new Hono<{ Bindings: WebEnv }>();
 app.get("/", (c) => c.html(renderDashboard()));
 
 app.get("/me", (c) => c.html(renderPersonalView()));
+
+app.get("/news", async (c) => {
+  const sql = connect(c.env);
+  try {
+    c.header("Content-Security-Policy", NEWS_CSP);
+    return c.html(renderNewsIndex(await latestArticles(sql)));
+  } catch (e) {
+    console.error(e);
+    return c.text("Race reports are unavailable right now.", 503);
+  } finally {
+    c.executionCtx.waitUntil(sql.end());
+  }
+});
+
+app.get("/news/:slug", async (c) => {
+  const slug = c.req.param("slug");
+  c.header("Content-Security-Policy", NEWS_CSP);
+  if (!isSlug(slug)) return c.html(renderNotFound(), 404);
+  const sql = connect(c.env);
+  try {
+    const article = await articleBySlug(sql, slug);
+    return article ? c.html(renderArticle(article)) : c.html(renderNotFound(), 404);
+  } catch (e) {
+    console.error(e);
+    return c.text("This race report is unavailable right now.", 503);
+  } finally {
+    c.executionCtx.waitUntil(sql.end());
+  }
+});
 
 app.get("/api/live", async (c) => {
   const sql = connect(c.env);

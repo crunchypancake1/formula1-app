@@ -1,0 +1,7 @@
+{
+  // Tests only exercise pure logic, so they run without the `ai` binding, which Miniflare can only reach through a logged-in Cloudflare session.
+  "name": "formula1-press-test",
+  "main": "./src/index.ts",
+  "compatibility_date": "2026-08-08",
+  "compatibility_flags": ["nodejs_compat"]
+}

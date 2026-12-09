@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 #   1. identity.users (no deps)
 #   2. telemetry tables (entries references identity.users)
 #   3. bot tables (discord_session_messages references telemetry.sessions)
+#   4. press tables (articles, written by the press Worker; no FK into telemetry,
+#      so an article outlives a pruned session)
 SCHEMA_EXECUTION_ORDER = {
     "identity": [
         "users.sql",
@@ -54,6 +56,9 @@ SCHEMA_EXECUTION_ORDER = {
     ],
     "bot": [
         "discord_session_messages.sql",
+    ],
+    "press": [
+        "articles.sql",
     ],
 }
 

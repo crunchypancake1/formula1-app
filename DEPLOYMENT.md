@@ -264,6 +264,30 @@ Manual setup, in order (later steps need values from earlier ones):
    value and redeploy `auth/` — `/authorize` validates incoming
    `redirect_uri`s against it (open-redirect guard).
 
+### Race reports (`formula1-news`)
+
+`formula1-news` has no route and no public surface. A `* * * * *` Cron Trigger
+finds finished league races with no article, and a Workflow (`race-article`)
+generates and saves each one to `news.articles`. `web` serves `/news` and
+`/news/:slug`; `bot` announces new articles on its minute tick.
+
+- **Workers Builds**: add a build connection for the repo with root directory
+  `news`, deploying from `master` like the others.
+- **AI Gateway**: create a gateway named `f1-news` (the `AI_GATEWAY_ID` var) in the
+  dashboard under AI → AI Gateway, with logging on and caching off. Every prompt and
+  response is logged there; it also shows cost and can cap spend.
+- **Models**: `PLANNER_MODEL` and `WRITER_MODEL` in `news/wrangler.jsonc`.
+- **Discord**: set `DISCORD_NEWS_CHANNEL_ID` in `bot/wrangler.jsonc` to the channel
+  that receives the announcement embeds; empty disables the step.
+- **Schema**: `news.articles` is created by the listener's schema run, so rebuild the
+  listener image and restart it after pulling.
+- **Rerun an article**: `npx wrangler workflows trigger race-article '{"sessionUid":"…"}'`
+  overwrites the stored article and leaves `announced_at` alone, so it is not reposted.
+- **Local preview**: `npm run dev` in `news/` serves `GET /preview/:sessionUid` (optional
+  `?planner=<model>&writer=<model>`), which returns the pipeline's intermediate output as
+  JSON without saving. The AI binding runs remotely under `wrangler dev`, so it needs
+  Cloudflare auth.
+
 ### Personal driver view (`/me`)
 
 `web` reads the signed-in viewer's Discord id straight out of the Access JWT

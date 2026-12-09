@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { checkSchema, connect, schemaMarkerColumns, type SessionRow, type Sql } from "@f1/db";
-import { clearChannel, DiscordApiError, editMessage, postMessage } from "./discord/client";
+import { articleEmbed } from "./discord/articleEmbed";
+import { clearChannel, DiscordApiError, editMessage, postEmbed, postMessage } from "./discord/client";
 import { finalCardFor, idleCard, placeholderCard } from "./discord/cards";
 import {
   cleanupLeftoverChannels,
@@ -22,6 +23,7 @@ import {
   pendingSessionMessages,
   sessionMessage,
 } from "./queries/discordState";
+import { markAnnounced, unannouncedArticles } from "./queries/news";
 import { resultDataFor } from "./queries/results";
 import { latestSession, sessionByUid } from "./queries/sessions";
 import { latestTimeline } from "./queries/timeline";
@@ -150,6 +152,14 @@ async function finalizePendingCards(sql: Sql, token: string): Promise<void> {
   }
 }
 
+/** Posts each published, unannounced article; one that fails to post is retried next tick. */
+async function announceArticles(sql: Sql, token: string, channelId: string, siteUrl: string): Promise<void> {
+  for (const article of await unannouncedArticles(sql)) {
+    const message = await postEmbed(token, channelId, articleEmbed(article, siteUrl));
+    await markAnnounced(sql, article.id, message.id);
+  }
+}
+
 /**
  * Runs one independent piece of a tick, logging its failure instead of
  * propagating. The pieces don't depend on each other, and a single try/catch
@@ -242,6 +252,11 @@ async function tick(env: BotEnv): Promise<void> {
     );
 
     await step("finalizeCards", () => finalizePendingCards(sql, token));
+
+    await step("announceArticles", async () => {
+      if (!env.DISCORD_NEWS_CHANNEL_ID) return;
+      await announceArticles(sql, token, env.DISCORD_NEWS_CHANNEL_ID, env.SITE_URL);
+    });
 
     await step(
       "idleChannel",

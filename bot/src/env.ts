@@ -19,6 +19,10 @@ export interface BotEnv extends Env {
   DISCORD_PUBLIC_KEY: string;
   /** Defaults to "active-session" if unset — see `wrangler.jsonc`. */
   DISCORD_CHANNEL_NAME: string;
+  /** Where race reports are announced; empty disables the announcement step. */
+  DISCORD_NEWS_CHANNEL_ID: string;
+  /** Origin of the dashboard, for the links in announcements. */
+  SITE_URL: string;
   DISCORD_BOT_TOKEN: SecretsStoreSecret;
   /**
    * Small, slow-moving Discord bookkeeping that has no business in Postgres —

@@ -14,6 +14,7 @@ Discord-backed OIDC wrapper that fronts the site with Cloudflare Access.
 | Live dashboard | Cloudflare Workers | `web/` | TypeScript (Hono) |
 | Discord bot | Cloudflare Workers | `bot/` | TypeScript (Hono) |
 | Access OIDC wrapper | Cloudflare Workers | `auth/` | TypeScript (Hono) |
+| Race report writer | Cloudflare Workers + Workflows | `news/` | TypeScript |
 | Shared DB layer | npm workspace (`@f1/db`) | `packages/db/` | TypeScript |
 
 The listener captures UDP telemetry from the game and writes it to a local
@@ -62,9 +63,9 @@ the withheld-data paths are covered end to end. `tests/factories.py` builds the
 real packet dataclasses for service tests — use it rather than hand-rolled
 `SimpleNamespace` stand-ins, which silently drift from the parsers.
 
-### Workers and shared package (TypeScript: `web/`, `bot/`, `auth/`, `packages/db/`)
+### Workers and shared package (TypeScript: `web/`, `bot/`, `auth/`, `news/`, `packages/db/`)
 
-npm workspaces — run `npm install` at the repo root. Same scripts in all four
+npm workspaces — run `npm install` at the repo root. Same scripts in all five
 (`packages/db` has no dev/deploy):
 
 ```bash
@@ -75,10 +76,10 @@ npm run deploy      # wrangler deploy — see below, not the normal path
 ```
 
 From the repo root, `npm test --workspaces` / `npm run typecheck --workspaces`
-run all four; `--workspace=bot` picks one.
+run all five; `--workspace=bot` picks one.
 
-The three Workers use `@cloudflare/vitest-pool-workers`, so their tests run
-inside the actual Workers runtime; `packages/db` is plain vitest on Node.
+`web`, `bot` and `auth` use `@cloudflare/vitest-pool-workers`, so their tests run
+inside the actual Workers runtime; `news` and `packages/db` are plain vitest on Node.
 
 **Deploys happen on push to `master`** via Workers Builds (one build
 connection per Worker, scoped by root directory). `npm run deploy` exists but
@@ -385,3 +386,19 @@ happens to live in the same repo. It does share `bot`'s `BOT_STATE` KV
 namespace binding, read-only: `auth/src/members.ts` checks membership against
 the roster `bot`'s cron tick snapshots there (`bot/src/discord/memberStore.ts`),
 only as fresh as the last cron tick (up to ~1 minute).
+
+### News
+
+`news` writes one race report per main race (`RACE`, `RACE_2`, `RACE_3` of a
+network game). It has no route: a per-minute cron polls Postgres for a race whose
+`SEND` event is 3 minutes to 24 hours old, that has a `race_classification`, and no
+`news.articles` row. Inserting that row is the dedupe; only the tick that inserts it
+creates the `race-article` Workflow instance. The Workflow runs `generate`
+(`news/src/generate/`, the contract is `news/src/contract.ts`) and then upserts the
+article by `session_uid` as `published`; a failure marks the row `failed`, which the
+site never shows. The article body is a restricted markdown subset
+(`web/worker/markdown.ts`), and the result table on the page comes from
+`race_classification`, not from the model. `web` reads `news.articles` directly for
+`/news` and `/news/:slug`. `bot`'s tick posts an embed for each published, unannounced
+article to `DISCORD_NEWS_CHANNEL_ID` and then sets `announced_at`. `news.articles` is
+not in the schema health probe, so `web` and `bot` stay healthy without the news Worker.

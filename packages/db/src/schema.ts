@@ -565,6 +565,29 @@ export interface DiscordSessionMessageRow {
   created_at: Date;
 }
 
+/**
+ * news.articles — one race report per main race session. `body_md` is the
+ * restricted markdown subset `web/worker/markdown.ts` renders. `usage` is
+ * `{ calls, inputTokens, outputTokens }` summed over the generating run.
+ */
+export interface ArticleRow {
+  id: number;
+  session_uid: string;
+  slug: string;
+  status: "generating" | "published" | "failed";
+  headline: string | null;
+  standfirst: string | null;
+  body_md: string | null;
+  drivers_mentioned: number[];
+  model: string | null;
+  usage: { calls: number; inputTokens: number; outputTokens: number } | null;
+  error: string | null;
+  created_at: Date;
+  published_at: Date | null;
+  announced_at: Date | null;
+  discord_message_id: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Value helpers
 // ---------------------------------------------------------------------------

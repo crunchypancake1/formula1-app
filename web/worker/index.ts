@@ -6,7 +6,9 @@ import { readViewer } from "./access";
 import { loadBoard, pickSession, pickTimeline, pickTrack } from "./api";
 import { renderDashboard } from "./dashboard";
 import type { WebEnv } from "./env";
+import { renderNewsIndex, renderArticle, renderNotFound } from "./newsPages";
 import { renderPersonalView } from "./personalView";
+import { articleBySlug, articleResults, publishedArticles } from "./queries/news";
 import { sessionClassification } from "./queries/classification";
 import { roster } from "./queries/entries";
 import { buildFeed, fastestLapEvents, penaltyEvents, raceControlEvents, retirementEvents } from "./queries/feed";
@@ -21,6 +23,32 @@ const app = new Hono<{ Bindings: WebEnv }>();
 app.get("/", (c) => c.html(renderDashboard()));
 
 app.get("/me", (c) => c.html(renderPersonalView()));
+
+app.get("/news", async (c) => {
+  const sql = connect(c.env);
+  try {
+    return c.html(renderNewsIndex(await publishedArticles(sql)));
+  } catch (e) {
+    console.error(e);
+    return c.text("News is unavailable right now.", 503);
+  } finally {
+    c.executionCtx.waitUntil(sql.end());
+  }
+});
+
+app.get("/news/:slug", async (c) => {
+  const sql = connect(c.env);
+  try {
+    const article = await articleBySlug(sql, c.req.param("slug"));
+    if (!article) return c.html(renderNotFound(), 404);
+    return c.html(renderArticle(article, await articleResults(sql, article.session_uid)));
+  } catch (e) {
+    console.error(e);
+    return c.text("News is unavailable right now.", 503);
+  } finally {
+    c.executionCtx.waitUntil(sql.end());
+  }
+});
 
 app.get("/api/live", async (c) => {
   const sql = connect(c.env);

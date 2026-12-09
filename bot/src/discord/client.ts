@@ -170,6 +170,22 @@ export function postMessage(
   });
 }
 
+export interface DiscordEmbed {
+  title: string;
+  url: string;
+  description: string;
+  color: number;
+  footer: { text: string };
+}
+
+/** An embed-only post; `allowed_mentions` is empty so nothing in the text pings. */
+export function postEmbed(token: string, channelId: string, embed: DiscordEmbed): Promise<DiscordMessage> {
+  return discordFetch<DiscordMessage>(token, "POST", `/channels/${channelId}/messages`, {
+    embeds: [embed],
+    allowed_mentions: { parse: [] },
+  });
+}
+
 export function editMessage(
   token: string,
   channelId: string,

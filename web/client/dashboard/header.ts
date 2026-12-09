@@ -33,7 +33,7 @@ export function headerHtml(data: LiveResponse): string {
   const weather = tl
     ? `<div class="weather">${WEATHER_ICON[tl.weather_state] ?? ""} ${displayEnum(tl.weather_state)} · Track ${tl.weather_track_temp}° · Air ${tl.weather_air_temp}°</div>`
     : "";
-  const you = data.you ? `<a class="your-race" href="/me">Your race →</a>` : "";
+  const you = (data.you ? `<a class="your-race" href="/me">Your race →</a>` : "") + `<a class="your-race" href="/news">News</a>`;
 
   return (
     `<div class="header-main">${badge}<div><h1>${escapeHtml(displayEnum(s.session_type))}</h1>` +

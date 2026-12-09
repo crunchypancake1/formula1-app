@@ -1,0 +1,16 @@
+league:
+  name: "Crunchy Cup"
+  min_drivers: 4
+seasons:
+  - name: "Season 2"
+    starts: 2026-04-01
+    ends: 2026-09-30
+  - name: "Season 3"
+    starts: 2026-10-01
+points:
+  race: [40, 33, 28, 24, 22, 20, 18, 16, 14, 12, 8, 7, 6, 5, 4, 3, 2, 1]
+  sprint: [8, 7, 6, 5, 4, 3, 2, 1]
+  fastest_lap: 0
+  finishers_only: true
+naming: gamertag
+drivers: {}

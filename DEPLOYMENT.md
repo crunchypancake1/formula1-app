@@ -94,10 +94,12 @@ startup. Hyperdrive holds no schema state (query caching is disabled and
 | `formula1-web` | `f1.crunchypancake.com` | `GET /api/health` |
 | `formula1-bot` | `f1.crunchypancake.com/bot*` | `GET /bot/health` |
 | `formula1-auth` | `f1.crunchypancake.com/auth*` | *(none — OIDC endpoints only, see below)* |
+| `formula1-news` | *(none — cron + Workflow)* | *(none)* |
 
-Both deploy from `master` via Workers Builds, one build connection each,
-scoped by root directory — a push to `master` redeploys them. Manual deploys
-work too: `npm run deploy` in `web/` or `bot/`.
+Each deploys from `master` through its own Workers Builds connection, with the
+root directory set to its package (build `npm install`, deploy
+`npx wrangler deploy`). The watch paths are `*`, so every push to `master`
+redeploys all four.
 
 The health endpoints verify connectivity end to end (Worker → Hyperdrive →
 tunnel → Postgres) and probe for F1 26 marker columns
@@ -169,16 +171,15 @@ Note that `DISCORD_PUBLIC_KEY` has to be set *before* saving the URL — with it
 empty, `verifyDiscordRequest` rejects everything and the probe fails.
 
 **Deploy before saving the URL.** The endpoint has to exist and be live at the
-moment you press Save, so `git push` to `master` (or `npm run deploy` in
-`bot/`) first.
+moment you press Save, so `git push` to `master` first.
 
-**Access needs no change, because the Route itself is the exemption.** A
-request matched by a path-scoped Workers Route on this hostname bypasses the
-Access application; everything else on `f1.crunchypancake.com` gets the login
-redirect. That is why `/auth/*` has never needed an exclusion rule, and why
-widening the bot's pattern from `/bot` to `/bot*` is the whole fix — before it,
-`/bot/interactions` didn't match the route, fell through to `web`, and answered
-Discord with a 302 to the Access login page rather than a PONG.
+**Access needs no exclusion rule.** The Access application ("Formula 1 Web")
+has the `formula1-web` *Worker* as its destination, not the hostname, so only
+requests that reach `web` get the login redirect. `/bot*` requests go to
+`formula1-bot` and never meet Access, as long as the route pattern matches.
+The trailing `*` matters: a `/bot` pattern lets `/bot/interactions` fall
+through to `web`, which answers Discord with a 302 to the login page rather
+than a PONG.
 
 Verify with curl after deploying; an Access redirect here means the route
 pattern is wrong, not the Access policy:
@@ -243,19 +244,15 @@ Manual setup, in order (later steps need values from earlier ones):
    provider → OpenID Connect: Auth URL
    `https://f1.crunchypancake.com/auth/authorize`, Token URL `.../auth/token`,
    Certificate URL `.../auth/jwks`, Client ID/Secret = the values from step 2.
-6. Zero Trust → Access → Applications: protect `f1.crunchypancake.com`. No
-   path exclusion is needed — a request matched by a path-scoped Workers Route
-   bypasses the Access application, so `/auth/*` is exempt by virtue of the
-   Route existing, the same "same hostname, different Worker on a sub-path"
-   arrangement as `crunchypancake.com/mcp`. (Earlier revisions of this document
-   called for an explicit exclusion rule here. It was never necessary, and none
-   was ever created.) Confirm rather than assume — if this is wrong the symptom
-   is a login loop, Access intercepting its own IdP callback before it reaches
-   the wrapper:
+6. Zero Trust → Access → Applications: add a self-hosted application whose
+   destination is the `formula1-web` **Worker**, not the hostname. `/auth*`
+   requests are served by `formula1-auth`, so they stay outside Access without
+   any path exclusion. A hostname destination would cover `/auth/*` too, and
+   Access would intercept its own IdP callback, which shows up as a login loop:
 
    ```sh
    curl -sS -o /dev/null -w '%{http_code}\n' https://f1.crunchypancake.com/auth/jwks
-   # 200 = the Route takes precedence. 302 = it does not, and Access needs scoping.
+   # 200 = outside Access. 302 = Access covers /auth and needs scoping.
    ```
 7. Access Policy: "Login Method is Discord" — no email allowlist needed,
    guild membership is already the sole gate, enforced inside the wrapper

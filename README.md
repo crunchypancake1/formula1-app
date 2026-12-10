@@ -28,6 +28,7 @@ F1 26 (UDP :20777)
 | Live dashboard | `web/` | TypeScript, Hono | Cloudflare Workers |
 | Discord bot | `bot/` | TypeScript, Hono | Cloudflare Workers |
 | Access OIDC wrapper | `auth/` | TypeScript, Hono, jose | Cloudflare Workers |
+| Race report writer | `news/` | TypeScript, Workflows, Workers AI | Cloudflare Workers |
 | Shared DB layer | `packages/db/` | TypeScript (`@f1/db`) | npm workspace |
 
 ## How it works

@@ -81,10 +81,6 @@ run all five; `--workspace=bot` picks one.
 `web`, `bot` and `auth` use `@cloudflare/vitest-pool-workers`, so their tests run
 inside the actual Workers runtime; `news` and `packages/db` are plain vitest on Node.
 
-**Deploys happen on push to `master`** via Workers Builds (one build
-connection per Worker, scoped by root directory). `npm run deploy` exists but
-running it by hand is not the normal path.
-
 `web`'s server source is in `worker/`, not `src/` — `bot` and `auth` use `src/`.
 Its browser code is TypeScript under `web/client/`, bundled by `web/build.mjs`
 (esbuild, run by Wrangler's `build.command` on `wrangler dev` and `wrangler
@@ -108,6 +104,43 @@ Compose pulls the listener image published to GHCR by
 `listener/` or `schema/` rebuilds it). **Local listener changes need
 `docker compose up -d --build`** — a plain `up -d` runs the last published
 image, not your working tree. `LISTENER_IMAGE` overrides the tag.
+
+## Deployment
+
+Everything ships from a push to `master`. Never run `wrangler deploy` /
+`npm run deploy` by hand: it puts a version live outside the pipeline.
+
+- **Workers** — `formula1-web`, `-bot`, `-auth` and `-news` each have their own
+  Workers Builds connection (root directory = the package, build `npm install`,
+  deploy `npx wrangler deploy`). Their watch paths are `*`, so every push
+  redeploys all four, docs-only commits included. Builds run no tests, so run
+  `npm test --workspaces` and `npm run typecheck --workspaces` before pushing.
+- **Listener** — `.github/workflows/listener-image.yml` publishes
+  `ghcr.io/<owner>/formula1-app/listener:{latest,sha-<short>}` when a push
+  touches `listener/` or `schema/`. Nothing rolls it out: the host runs it after
+  `docker compose pull && docker compose up -d`, which also re-applies the schema.
+- **Cloudflare-side resources** (Tunnel, VPC service, Hyperdrive, Secrets Store
+  entries, Access application and IdP, AI Gateway) are created once by hand and
+  referenced by id from `wrangler.jsonc`; `DEPLOYMENT.md` lists them and the
+  manual setup order.
+
+To check a deploy, read the build for the pushed commit and then hit the health
+endpoints (`/api/health`, `/bot/health`).
+
+### Tools: MCP servers over `wrangler` and `gh`
+
+- **Cloudflare** — use the Cloudflare MCP server for anything about deployed
+  state: `search` the API spec, then `execute`. That covers Workers Builds
+  history and logs (`/accounts/{id}/builds/workers/{worker_tag}/builds`; the tag
+  comes from `GET /workers/scripts`), Worker settings and bindings, KV keys,
+  Hyperdrive, Access apps and identity providers, Workflow instances, AI Gateway
+  logs. Use its `docs` tool for product questions. Keep `wrangler` for local
+  work (`dev`, tests). Its login is interactive and the local token lacks the
+  Workers Routes permission, so it is not a way to inspect or change the account.
+- **GitHub** — use the GitHub MCP server for PRs, issues, commits and remote
+  file reads; `git` for local commits and pushes. Fall back to `gh` only for
+  what the MCP server lacks, such as Actions runs (`gh run list --workflow
+  listener-image.yml`).
 
 ## Architecture
 
@@ -345,6 +378,12 @@ rather than its own subdomain, sharing the hostname with `web` and `auth`.
 **Routes with a path pattern don't strip the prefix**, so every handler path in
 `bot/src/index.ts` starts with `/bot` — the health check is `/bot/health`, not
 `/health`. The same applies to `auth` on `/auth*`.
+
+**Access protects the `formula1-web` Worker, not the hostname.** The Access
+application's destination is that Worker, so requests the `/bot*` and `/auth*`
+routes send to the other Workers never meet a login. Discord's interaction
+webhooks and the OIDC endpoints depend on that. Moving either path into `web`
+would put it behind Access.
 
 The bot talks to Discord in both directions. Outbound is the cron tick
 (`discord/client.ts`, REST only, no gateway). Inbound is

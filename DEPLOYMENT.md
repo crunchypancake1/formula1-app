@@ -132,16 +132,8 @@ branches on `event.cron` to tell them apart). It needs:
   identifies the app, so `currentApplicationId` reads it from
   `GET /applications/@me` when a command sync actually happens, and inbound
   interactions carry it in their payload.
-- `BOT_STATE` — the KV namespace above. Holds the fingerprint of the
-  last-registered command set (`bot/src/discord/commands.ts`) and the guild
-  roster snapshot (`bot/src/discord/memberStore.ts`, key `members:v1`) that
-  `formula1-auth` also reads to check membership at login — see below — and
-  the session channel id (`bot/src/discord/channelStore.ts`). Team
-  roles are **not** cached here: `bot/src/discord/roleStore.ts` re-lists the
-  guild live on every hourly reconciliation, since `GET` on the role list is
-  cheap and roles change only when someone edits the guild by hand. Deleting
-  the namespace's contents just makes the next tick rebuild the command
-  fingerprint and roster and re-adopt the session channel.
+- `BOT_STATE` — the KV namespace above (command fingerprint, guild roster,
+  session channel id). Clearing it just makes the next tick rebuild them.
 
 `Manage Roles` is what lets the bot create the per-team roles, and the bot's
 own highest role has to sit **above** the roles it manages in the guild's role
@@ -188,14 +180,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://f1.crunchypancake.com/bot
 # 200, not 302
 ```
 
-Commands themselves register from the cron tick, not by hand: `ensureCommands`
-hashes the schemas in `bot/src/discord/commands.ts` against a KV key and calls
-`PUT /applications/{id}/guilds/{guild}/commands` whenever they differ. They are
-guild-scoped, so a change appears in Discord within a minute of the deploy
-instead of the up-to-an-hour propagation global commands get.
-
-The bot holds no gateway connection either way — no `GatewayIntents`, nothing
-persistent to manage. Interactions arrive as ordinary HTTP requests.
+Slash commands register themselves from the cron tick within a minute of a deploy.
 
 ### Discord OIDC wrapper (`formula1-auth`)
 
@@ -283,10 +268,8 @@ whole token budget and return empty text, so check `maxTokens` before the prompt
 
 ### Personal driver view (`/me`)
 
-`web` reads the signed-in viewer's Discord id straight out of the Access JWT
-assertion (`worker/access.ts`), rather than a second round trip through
-`auth`. That id only reaches the JWT's `custom` claim once the Discord OIDC
-provider is told to forward it:
+`web` reads the viewer's Discord id from the Access JWT's `custom` claim, which
+the Discord OIDC provider only forwards once configured to:
 
 1. Zero Trust → Settings → Authentication → the Discord OIDC provider →
    Optional configurations → **OIDC Claims**: add `discord_id` and
@@ -300,11 +283,4 @@ provider is told to forward it:
 scheme (`jwtVerify`'s `issuer` check needs it), unlike `auth`'s bare
 `<team>.cloudflareaccess.com` value used there as a redirect-URI prefix.
 
-`web` also holds a read-only `BOT_STATE` binding (same KV namespace as
-`auth`'s) so the driver-name matcher (`worker/matching.ts`) can score a
-viewer's server nickname alongside their Discord handle —
-`bot/src/discord/memberStore.ts`'s roster snapshot, only as fresh as the last
-cron tick.
-
-The match is computed fresh on every request — nothing is persisted, and
-`web` still has no write path of its own.
+`web` also binds `BOT_STATE` read-only, to match viewers by server nickname.

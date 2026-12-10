@@ -89,7 +89,7 @@ app.get("/bot/health", async (c) => {
 
 /**
  * A session's timeline going quiet this long means it has actually ended —
- * matches `web/worker/index.ts`'s LIVE_THRESHOLD_MS, which uses the same
+ * matches `web/worker/sessionState.ts`'s LIVE_THRESHOLD_MS, which uses the same
  * "session_timeline is sampled at packet rate" assumption.
  */
 const STALE_THRESHOLD_MS = 60_000;

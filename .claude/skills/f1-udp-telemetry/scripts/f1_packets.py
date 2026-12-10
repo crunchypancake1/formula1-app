@@ -1,9 +1,7 @@
 """
 f1_packets.py - Packet layouts and parser for the EA SPORTS F1 UDP telemetry feed.
 
-Supports two wire formats:
-  * 2025  -> F1 25 base game            (22 cars, header m_packetFormat == 2025)
-  * 2026  -> F1 25: 2026 Season Pack    (24 cars, header m_packetFormat == 2026)
+Wire format 2026 (F1 25: 2026 Season Pack / F1 26, 24 cars, m_packetFormat == 2026).
 
 Everything is little-endian and tightly packed (no padding), which is why every
 format string below starts with "<".
@@ -44,11 +42,11 @@ PRIM = {
 }
 
 # --------------------------------------------------------------------------
-# Packet header - identical in both formats (29 bytes)
+# Packet header (29 bytes)
 # --------------------------------------------------------------------------
 
 HEADER_FIELDS = [
-    ("m_packetFormat", "u16"),            # 2025 or 2026 - dispatch on this
+    ("m_packetFormat", "u16"),            # 2026
     ("m_gameYear", "u8"),
     ("m_gameMajorVersion", "u8"),
     ("m_gameMinorVersion", "u8"),
@@ -90,7 +88,7 @@ PACKET_NAMES = {
 }
 
 # --------------------------------------------------------------------------
-# Shared sub-structs (identical across both formats)
+# Shared sub-structs
 # --------------------------------------------------------------------------
 
 _MARSHAL_ZONE = [("m_zoneStart", "f32"), ("m_zoneFlag", "i8")]
@@ -286,7 +284,7 @@ _SESSION_HISTORY = [
     ("m_tyreStintsHistoryData", "TyreStintHistoryData", 8),
 ]
 
-# Session settings block shared by both formats, up to sector3LapDistanceStart.
+# Session settings block, up to sector3LapDistanceStart.
 _SESSION_COMMON = [
     ("m_weather", "u8"),
     ("m_trackTemperature", "i8"),
@@ -394,164 +392,6 @@ _CAR_STATUS_COMMON_HEAD = [
 ]
 
 # ==========================================================================
-# 2025 format (F1 25 base game) - 22 cars
-# ==========================================================================
-
-MAX_CARS_2025 = 22
-
-STRUCTS_2025: Dict[str, List[tuple]] = {
-    "MarshalZone": _MARSHAL_ZONE,
-    "WeatherForecastSample": _WEATHER_SAMPLE,
-    "LiveryColour": _LIVERY_COLOUR,
-    "LapHistoryData": _LAP_HISTORY,
-    "TyreStintHistoryData": _TYRE_STINT_HISTORY,
-    "TyreSetData": _TYRE_SET,
-    "CarSetupData": _CAR_SETUP,
-    "CarDamageData": _CAR_DAMAGE,
-    "LapData": _LAP_DATA,
-    "FinalClassificationData": _FINAL_CLASSIFICATION,
-    "CarMotionData": [
-        ("m_worldPositionX", "f32"),
-        ("m_worldPositionY", "f32"),
-        ("m_worldPositionZ", "f32"),
-        ("m_worldVelocityX", "f32"),
-        ("m_worldVelocityY", "f32"),
-        ("m_worldVelocityZ", "f32"),
-        ("m_worldForwardDirX", "i16"),
-        ("m_worldForwardDirY", "i16"),
-        ("m_worldForwardDirZ", "i16"),
-        ("m_worldRightDirX", "i16"),
-        ("m_worldRightDirY", "i16"),
-        ("m_worldRightDirZ", "i16"),
-        ("m_gForceLateral", "f32"),        # plain float in 2025
-        ("m_gForceLongitudinal", "f32"),
-        ("m_gForceVertical", "f32"),
-        ("m_yaw", "f32"),
-        ("m_pitch", "f32"),
-        ("m_roll", "f32"),
-    ],
-    "ParticipantData": [
-        ("m_aiControlled", "u8"),
-        ("m_driverId", "u8"),      # 255 = network human
-        ("m_networkId", "u8"),
-        ("m_teamId", "u8"),
-        ("m_myTeam", "u8"),
-        ("m_raceNumber", "u8"),
-        ("m_nationality", "u8"),
-        ("m_name", "char", 32),
-        ("m_yourTelemetry", "u8"),
-        ("m_showOnlineNames", "u8"),
-        ("m_techLevel", "u16"),
-        ("m_platform", "u8"),
-        ("m_numColours", "u8"),
-        ("m_liveryColours", "LiveryColour", 4),
-    ],
-    "CarTelemetryData": [
-        ("m_speed", "u16"),
-        ("m_throttle", "f32"),
-        ("m_steer", "f32"),
-        ("m_brake", "f32"),
-        ("m_clutch", "u8"),
-        ("m_gear", "i8"),
-        ("m_engineRPM", "u16"),
-        ("m_drs", "u8"),
-        ("m_revLightsPercent", "u8"),
-        ("m_revLightsBitValue", "u16"),
-        ("m_brakesTemperature", "u16", 4),
-        ("m_tyresSurfaceTemperature", "u8", 4),
-        ("m_tyresInnerTemperature", "u8", 4),
-        ("m_engineTemperature", "u16"),    # u16 in 2025, u8 in 2026
-        ("m_tyresPressure", "f32", 4),
-        ("m_surfaceType", "u8", 4),
-    ],
-    "CarStatusData": _CAR_STATUS_COMMON_HEAD + [
-        ("m_ersDeployedThisLap", "f32"),
-        ("m_networkPaused", "u8"),
-    ],
-    "LobbyInfoData": [
-        ("m_aiControlled", "u8"),
-        ("m_teamId", "u8"),        # 255 = no team selected
-        ("m_nationality", "u8"),
-        ("m_platform", "u8"),
-        ("m_name", "char", 32),
-        ("m_carNumber", "u8"),
-        ("m_yourTelemetry", "u8"),
-        ("m_showOnlineNames", "u8"),
-        ("m_techLevel", "u16"),
-        ("m_readyStatus", "u8"),
-    ],
-    "TimeTrialDataSet": [
-        ("m_carIdx", "u8"),
-        ("m_teamId", "u8"),
-        ("m_lapTimeInMS", "u32"),
-        ("m_sector1TimeInMS", "u32"),
-        ("m_sector2TimeInMS", "u32"),
-        ("m_sector3TimeInMS", "u32"),
-        ("m_tractionControl", "u8"),
-        ("m_gearboxAssist", "u8"),
-        ("m_antiLockBrakes", "u8"),
-        ("m_equalCarPerformance", "u8"),
-        ("m_customSetup", "u8"),
-        ("m_valid", "u8"),
-    ],
-}
-
-PACKETS_2025: Dict[int, Tuple[str, List[tuple]]] = {
-    0: ("PacketMotionData", [("m_carMotionData", "CarMotionData", MAX_CARS_2025)]),
-    1: ("PacketSessionData", _SESSION_COMMON),
-    2: ("PacketLapData", [
-        ("m_lapData", "LapData", MAX_CARS_2025),
-        ("m_timeTrialPBCarIdx", "u8"),
-        ("m_timeTrialRivalCarIdx", "u8"),
-    ]),
-    3: ("PacketEventData", [
-        ("m_eventStringCode", "char", 4),
-        ("m_eventDetailsRaw", "bytes", 12),
-    ]),
-    4: ("PacketParticipantsData", [
-        ("m_numActiveCars", "u8"),
-        ("m_participants", "ParticipantData", MAX_CARS_2025),
-    ]),
-    5: ("PacketCarSetupData", [
-        ("m_carSetups", "CarSetupData", MAX_CARS_2025),
-        ("m_nextFrontWingValue", "f32"),
-    ]),
-    6: ("PacketCarTelemetryData", [
-        ("m_carTelemetryData", "CarTelemetryData", MAX_CARS_2025),
-        ("m_mfdPanelIndex", "u8"),
-        ("m_mfdPanelIndexSecondaryPlayer", "u8"),
-        ("m_suggestedGear", "i8"),
-    ]),
-    7: ("PacketCarStatusData", [("m_carStatusData", "CarStatusData", MAX_CARS_2025)]),
-    8: ("PacketFinalClassificationData", [
-        ("m_numCars", "u8"),
-        ("m_classificationData", "FinalClassificationData", MAX_CARS_2025),
-    ]),
-    9: ("PacketLobbyInfoData", [
-        ("m_numPlayers", "u8"),
-        ("m_lobbyPlayers", "LobbyInfoData", MAX_CARS_2025),
-    ]),
-    10: ("PacketCarDamageData", [("m_carDamageData", "CarDamageData", MAX_CARS_2025)]),
-    11: ("PacketSessionHistoryData", _SESSION_HISTORY),
-    12: ("PacketTyreSetsData", [
-        ("m_carIdx", "u8"),
-        ("m_tyreSetData", "TyreSetData", 20),
-        ("m_fittedIdx", "u8"),
-    ]),
-    13: ("PacketMotionExData", _MOTION_EX),
-    14: ("PacketTimeTrialData", [
-        ("m_playerSessionBestDataSet", "TimeTrialDataSet"),
-        ("m_personalBestDataSet", "TimeTrialDataSet"),
-        ("m_rivalDataSet", "TimeTrialDataSet"),
-    ]),
-    15: ("PacketLapPositionsData", [
-        ("m_numLaps", "u8"),
-        ("m_lapStart", "u8"),
-        ("m_positionForVehicleIdx", "u8", 50 * MAX_CARS_2025),
-    ]),
-}
-
-# ==========================================================================
 # 2026 format (F1 25: 2026 Season Pack) - 24 cars
 # ==========================================================================
 
@@ -620,7 +460,7 @@ STRUCTS_2026: Dict[str, List[tuple]] = {
         ("m_brakesTemperature", "u16", 4),
         ("m_tyresSurfaceTemperature", "u8", 4),
         ("m_tyresInnerTemperature", "u8", 4),
-        ("m_engineTemperature", "u8"),     # narrowed from u16 in 2025
+        ("m_engineTemperature", "u8"),
         ("m_tyresPressure", "f32", 4),
         ("m_surfaceType", "u8", 4),
     ],
@@ -740,15 +580,12 @@ PACKETS_2026: Dict[int, Tuple[str, List[tuple]]] = {
 }
 
 FORMATS = {
-    2025: {"structs": STRUCTS_2025, "packets": PACKETS_2025, "max_cars": MAX_CARS_2025},
     2026: {"structs": STRUCTS_2026, "packets": PACKETS_2026, "max_cars": MAX_CARS_2026},
 }
 
 # Documented byte sizes straight from the EA spec. verify_sizes.py checks the
 # compiled layouts against these.
 DOCUMENTED_SIZES = {
-    2025: {0: 1349, 1: 753, 2: 1285, 3: 45, 4: 1284, 5: 1133, 6: 1352, 7: 1239,
-           8: 1042, 9: 954, 10: 1041, 11: 1460, 12: 231, 13: 273, 14: 101, 15: 1131},
     2026: {0: 1325, 1: 926, 2: 1399, 3: 45, 4: 1470, 5: 1233, 6: 1448, 7: 1445,
            8: 1134, 9: 1062, 10: 1133, 11: 1460, 12: 231, 13: 273, 14: 104,
            15: 1231, 16: 269},
@@ -871,7 +708,7 @@ def parse_packet(data: bytes) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     fmt = header["m_packetFormat"]
     pid = header["m_packetId"]
     if fmt not in FORMATS:
-        raise UnsupportedPacket(f"packet format {fmt} not supported (expected 2025 or 2026)")
+        raise UnsupportedPacket(f"packet format {fmt} not supported (expected 2026)")
     if pid not in FORMATS[fmt]["packets"]:
         raise UnsupportedPacket(f"packet id {pid} not valid for format {fmt}")
     layout = get_layout(fmt, pid)
@@ -958,9 +795,9 @@ def normalise_dir(value: int) -> float:
     return value / 32767.0
 
 
-def gforce(value, packet_format: int) -> float:
-    """G-force is a float in 2025 but a quantised int16 (x1000) in 2026."""
-    return value / 1000.0 if packet_format >= 2026 else float(value)
+def gforce(value) -> float:
+    """G-force is a quantised int16 (x1000)."""
+    return value / 1000.0
 
 
 def split_time_ms(minutes_part: int, ms_part: int) -> int:
@@ -994,7 +831,7 @@ def lap_valid_flags(bits: int) -> Dict[str, bool]:
 def active_car_indices(header, lap_data_body, participants_body=None) -> List[int]:
     """Indices whose data is real.
 
-    The car arrays are always full length (22 or 24) regardless of how many
+    The car arrays are always full length (24) regardless of how many
     cars are in the session, so iterating the whole array gives you phantom
     entries. Result status 0 (invalid) and 1 (inactive) mark unused slots.
     """
@@ -1007,7 +844,7 @@ def active_car_indices(header, lap_data_body, participants_body=None) -> List[in
 __all__ = [
     "parse_packet", "parse_header", "parse_event_details", "get_layout",
     "UnsupportedPacket", "HEADER_SIZE", "PACKET_NAMES", "EVENT_NAMES",
-    "FORMATS", "DOCUMENTED_SIZES", "MAX_CARS_2025", "MAX_CARS_2026",
+    "FORMATS", "DOCUMENTED_SIZES", "MAX_CARS_2026",
     "WHEEL_ORDER", "RL", "RR", "FL", "FR", "wheels", "normalise_dir",
     "gforce", "split_time_ms", "format_ms", "lap_valid_flags",
     "active_car_indices",

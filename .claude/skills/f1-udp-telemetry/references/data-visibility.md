@@ -96,8 +96,7 @@ name is used only in LAN games.
 
 ## 3. Unused array slots
 
-Every per-car array is sent at full length - 22 entries in the 2025 format, 24
-in 2026 - no matter how many cars are actually in the session. The unused tail
+Every per-car array is sent at full length - 24 entries - no matter how many cars are actually in the session. The unused tail
 is not cleared to anything meaningful.
 
 Filter with two checks, in this order:

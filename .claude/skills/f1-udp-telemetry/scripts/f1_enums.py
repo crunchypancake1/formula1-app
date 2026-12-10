@@ -1,18 +1,14 @@
 """
 f1_enums.py - ID lookup tables for the F1 UDP telemetry feed.
 
-Tables are the 2026 Season Pack superset; every 2025 ID is still present and
-unchanged, so the same tables serve both formats. The 2026 pack only added
-entries (teams 465-486, drivers 186-197, track 42), it did not renumber
-anything.
+Tables cover the 2026 format (teams up to 486, drivers up to 197, track 42).
 
 Unknown IDs are normal - EA adds cars and drivers in patches - so every lookup
 helper degrades to a readable placeholder rather than raising.
 """
 
 # --------------------------------------------------------------------------
-# Teams. Note the width change: m_teamId is uint8 in the 2025 format and
-# uint16 in 2026, which is exactly why IDs above 255 could be added.
+# Teams. m_teamId is uint16 (65535 = no team selected).
 # --------------------------------------------------------------------------
 
 TEAMS = {
@@ -38,13 +34,11 @@ TEAMS = {
     486: "Cadillac '26",
 }
 
-# The eleven 2026-season F1 constructors, in team-ID order. Audi and Cadillac
-# are the reason the car arrays grew from 22 to 24 slots.
+# The eleven 2026-season F1 constructors, in team-ID order.
 TEAMS_2026_SEASON = [476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486]
 
 # --------------------------------------------------------------------------
-# Drivers. m_driverId is uint8 in 2025 (255 = network human) and uint16 in
-# 2026 (65535 = network human). Always check the sentinel before looking up:
+# Drivers. m_driverId is uint16 (65535 = network human). Always check the sentinel before looking up:
 # a human player's name comes from m_name in the participants packet instead.
 # --------------------------------------------------------------------------
 
@@ -86,8 +80,8 @@ DRIVERS = {
     195: "Max Esterson", 196: "Sami Meguetounif", 197: "John Bennett",
 }
 
-NETWORK_HUMAN_DRIVER_ID = {2025: 255, 2026: 65535}
-NO_TEAM_SELECTED = {2025: 255, 2026: 65535}
+NETWORK_HUMAN_DRIVER_ID = 65535
+NO_TEAM_SELECTED = 65535
 
 TRACKS = {
     0: "Melbourne", 2: "Shanghai", 3: "Sakhir (Bahrain)", 4: "Catalunya",
@@ -181,9 +175,7 @@ VISUAL_TYRE_COMPOUNDS = {
     21: "Medium (F2 '20)", 22: "Hard (F2 '20)",
 }
 
-# ERS mode 3 is documented as "Overtake" in 2025 and renamed "Boost" for the
-# 2026 regulations - same value, different official name.
-ERS_DEPLOY_MODES = {0: "None", 1: "Medium", 2: "Hotlap", 3: "Boost/Overtake"}
+ERS_DEPLOY_MODES = {0: "None", 1: "Medium", 2: "Hotlap", 3: "Boost"}
 
 DRIVER_STATUS = {0: "In garage", 1: "Flying lap", 2: "In lap", 3: "Out lap",
                  4: "On track"}
@@ -277,15 +269,15 @@ def _lookup(table, key, label):
     return table.get(key, f"{label} {key}")
 
 
-def team_name(team_id, packet_format=2026):
-    if team_id == NO_TEAM_SELECTED.get(packet_format):
+def team_name(team_id):
+    if team_id == NO_TEAM_SELECTED:
         return "No team"
     return _lookup(TEAMS, team_id, "Team")
 
 
-def driver_name(driver_id, participant_name=None, packet_format=2026):
+def driver_name(driver_id, participant_name=None):
     """Resolve a driver, preferring the participant packet's name for humans."""
-    if driver_id == NETWORK_HUMAN_DRIVER_ID.get(packet_format):
+    if driver_id == NETWORK_HUMAN_DRIVER_ID:
         return participant_name or "Human player"
     return participant_name or _lookup(DRIVERS, driver_id, "Driver")
 

@@ -1,12 +1,11 @@
 ---
 name: f1-udp-telemetry
-description: Authoritative reference for the EA SPORTS F1 25 / F1 25 2026 Season Pack UDP telemetry data structures - byte-exact packet layouts for formats 2025 and 2026, ID lookup tables, and the rules governing which fields are available for all cars, only for the player, or hidden by a driver's telemetry privacy setting. Use this skill whenever the user is reading, parsing, modelling, or debugging F1 game telemetry data - if they mention packet formats 2025/2026, packet IDs, PacketHeader/CarTelemetryData/PacketSessionData/MotionEx or any m_ field name, tyre compound or team or driver IDs, restricted telemetry, or are working on an F1 dashboard, timing screen, strategy tool, logger or overlay - even when they don't say "UDP" or name a packet explicitly.
+description: Authoritative reference for the F1 26 (packet format 2026) UDP telemetry data structures - byte-exact packet layouts, ID lookup tables, and the rules governing which fields are available for all cars, only for the player, or hidden by a driver's telemetry privacy setting. Use this skill whenever the user is reading, parsing, modelling, or debugging F1 game telemetry data - if they mention packet IDs, PacketHeader/CarTelemetryData/PacketSessionData/MotionEx or any m_ field name, tyre compound or team or driver IDs, restricted telemetry, or are working on an F1 dashboard, timing screen, strategy tool, logger or overlay - even when they don't say "UDP" or name a packet explicitly.
 ---
 
 # F1 UDP telemetry data structures
 
-The F1 games broadcast game state as UDP datagrams: 16 packet types in the
-2025 format, 17 in the 2026 Season Pack. Each is a packed C struct with no
+The game broadcasts its state as UDP datagrams: 17 packet types. Each is a packed C struct with no
 padding, so parsing is fast but unforgiving - one wrong field width shifts
 everything after it and produces plausible-looking garbage rather than an
 error.
@@ -22,7 +21,7 @@ availability while they change it.
 |---|---|
 | `references/packet-catalog.md` | Every packet: fields, units, meanings, per-packet traps |
 | `references/data-visibility.md` | Public vs restricted vs player-only data, in prose |
-| `scripts/f1_packets.py` | All 33 layouts as data + a parser, decoding helpers |
+| `scripts/f1_packets.py` | All 17 layouts as data + a parser, decoding helpers |
 | `scripts/f1_visibility.py` | The same availability rules, machine-readable |
 | `scripts/f1_enums.py` | Team, driver, track, nationality, compound, penalty, button tables |
 | `scripts/verify_sizes.py` | Self-test proving every layout matches the documented size |
@@ -43,7 +42,7 @@ match is strong evidence the whole field sequence is right, and a mismatch
 localises the error to one packet.
 
 ```
-python scripts/verify_sizes.py        # all 33 layouts, both formats
+python scripts/verify_sizes.py        # all 17 layouts
 python scripts/verify_sizes.py -v     # also round-trips a synthetic packet
 ```
 
@@ -79,8 +78,7 @@ so live timing and pace comparison work online, while rival fuel and strategy
 modelling do not. The setting can change mid-session, so treat visibility as a
 per-packet property rather than something fixed.
 
-**Unused array slots.** Car arrays are always full length - 22 entries in 2025,
-24 in 2026 - regardless of how many cars are present. Filter on
+**Unused array slots.** Car arrays are always full length - 24 entries - regardless of how many cars are present. Filter on
 `m_numActiveCars` from Participants and per-car `m_resultStatus`, where 0
 (invalid) and 1 (inactive) mark empty slots and every other value including
 finished, DNF and disqualified is a real car.
@@ -136,26 +134,13 @@ the old session is stale.
 The `FLBK` event carries the session time rewound to, which is what invalidates
 anything recorded after it.
 
-## 2025 to 2026 changes
+## Format traps
 
-The migration points for an existing F1 25 project. Full detail per packet is
-in `packet-catalog.md`.
-
-| Change | Impact |
-|---|---|
-| Max cars 22 → 24 (Audi and Cadillac join) | Nearly every packet size changed |
-| G-forces became quantised `int16` | **Divide by 1000.0** - previously plain floats |
-| `m_engineTemperature` uint16 → uint8 | Shifts every later field in Car Telemetry |
-| `m_driverId`, `m_networkId`, `m_teamId` uint8 → uint16 | Network-human sentinel is **65535**, not 255; team IDs above 255 now exist (Audi 485, Cadillac 486) |
-| New packet 16, Car Telemetry 2 | Active aero, boost/overtake, wrong-way flag, `m_2026Regulations` |
-| Session packet gained aero and DRS zones | DRS zone boundaries are explicit at last; plus active aero zones and start reaction time |
-| `m_ersHarvestLimitPerLap` added to Car Status | The per-lap harvest cap under 2026 regs |
-| Collision event gained `severity` | 0 low, 1 medium, 2 high |
-| New track Madrid (42), formula ID 13 = F1 26 | |
-| ERS deploy mode 3 renamed Overtake → Boost | Same value, new official name |
-
-A 2026-format stream can still contain classic cars, so gate any active-aero or
-boost handling on per-car `m_2026Regulations` rather than on the packet format.
+- G-forces are quantised `int16`: **divide by 1000.0**.
+- `m_driverId`, `m_networkId`, `m_teamId` are `uint16`; the network-human and
+  no-team sentinel is **65535**.
+- A stream can still contain classic cars, so gate active-aero or boost
+  handling on per-car `m_2026Regulations` (packet 16).
 
 ## Accuracy
 

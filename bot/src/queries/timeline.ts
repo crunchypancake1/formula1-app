@@ -11,7 +11,7 @@ export async function readLatestTimeline(
 /**
  * The most recent `telemetry.session_timeline` row for a session. The
  * scheduled handler uses its `timestamp` to detect a stalled session the same
- * way `web/worker/index.ts`'s LIVE_THRESHOLD_MS does, and `session_time_left`
+ * way `web/worker/sessionState.ts`'s LIVE_THRESHOLD_MS does, and `session_time_left`
  * to seed a non-race card's countdown.
  */
 export function latestTimeline(sql: Sql, sessionUid: string) {

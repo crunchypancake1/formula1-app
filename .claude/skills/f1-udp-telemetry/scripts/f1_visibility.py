@@ -6,7 +6,7 @@ Three independent mechanisms leave fields empty in the F1 UDP feed:
   1. Player-only packets and fields - never sent for other cars, in any mode.
   2. The "Your Telemetry" privacy setting - a driver set to Restricted has
      certain fields zeroed in everyone else's stream.
-  3. Unused array slots - car arrays are always full length (22 or 24)
+  3. Unused array slots - car arrays are always full length (24)
      regardless of how many cars are in the session.
 
 None of these are flagged in the wire data; restricted fields simply arrive as

@@ -4,7 +4,7 @@ Field-by-field reference for every packet. Sizes and layouts are encoded
 machine-readably in `scripts/f1_packets.py`; this document covers what the
 fields *mean* and where each packet misleads you.
 
-Sizes shown as `2025 / 2026`. The 29-byte header is included in all sizes.
+Sizes are for packet format 2026 and include the 29-byte header.
 
 Contents:
 - [Header](#header)
@@ -15,17 +15,17 @@ Contents:
 - [10 Car Damage](#10-car-damage) · [11 Session History](#11-session-history)
 - [12 Tyre Sets](#12-tyre-sets) · [13 Motion Ex](#13-motion-ex)
 - [14 Time Trial](#14-time-trial) · [15 Lap Positions](#15-lap-positions)
-- [16 Car Telemetry 2](#16-car-telemetry-2-2026-only)
+- [16 Car Telemetry 2](#16-car-telemetry-2)
 
 ---
 
 ## Header
 
-29 bytes, prefixed to every packet, identical in both formats.
+29 bytes, prefixed to every packet.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `m_packetFormat` | uint16 | 2025 or 2026. **Read this first and dispatch on it** - the layouts differ. |
+| `m_packetFormat` | uint16 | 2026. |
 | `m_gameYear` | uint8 | e.g. 25 |
 | `m_gameMajorVersion` / `m_gameMinorVersion` | uint8 | Game build |
 | `m_packetVersion` | uint8 | Version of this packet type |
@@ -46,7 +46,7 @@ by frame identifier without interpolating.
 
 ## 0 Motion
 
-**1349 / 1325 bytes** · rate from menus · array of 22/24 `CarMotionData`
+**1325 bytes** · rate from menus · array of 24 `CarMotionData`
 
 Position, velocity, orientation and G-force per car. Only transmitted while the
 player is in control, so it stops during replays and menus.
@@ -56,10 +56,10 @@ player is in control, so it stops during replays and menus.
 | `m_worldPositionX/Y/Z` | Metres, world space. Y is vertical. |
 | `m_worldVelocityX/Y/Z` | Metres/second |
 | `m_worldForwardDirX/Y/Z`, `m_worldRightDirX/Y/Z` | int16 packed - **divide by 32767.0** for a unit vector |
-| `m_gForceLateral/Longitudinal/Vertical` | **2025: float. 2026: int16, divide by 1000.0.** This is the trap when porting a 2025 app forward. |
+| `m_gForceLateral/Longitudinal/Vertical` | **int16, divide by 1000.0.** |
 | `m_yaw`, `m_pitch`, `m_roll` | Radians |
 
-Use `normalise_dir()` and `gforce(value, packet_format)` from `f1_packets.py`
+Use `normalise_dir()` and `gforce(value)` from `f1_packets.py`
 rather than hardcoding either convention.
 
 For a track map, plot `m_worldPositionX` against `m_worldPositionZ` (X/Z is the
@@ -69,7 +69,7 @@ ground plane; Y is elevation).
 
 ## 1 Session
 
-**753 / 926 bytes** · 2 per second
+**926 bytes** · 2 per second
 
 Track, weather, rules and every assist/difficulty setting. Mostly static within
 a session, but weather and marshal flags update live.
@@ -78,7 +78,7 @@ Key fields:
 
 | Field | Notes |
 |---|---|
-| `m_trackId` | -1 = unknown. Track 42 (Madrid) is 2026-only. |
+| `m_trackId` | -1 = unknown. Track 42 is Madrid. |
 | `m_trackLength` | Metres - the denominator for lap-progress percentages |
 | `m_sessionType`, `m_sessionTimeLeft`, `m_sessionDuration` | Seconds remaining/total |
 | `m_formula` | 13 = F1 26 in the 2026 format |
@@ -106,7 +106,7 @@ Key fields:
 
 ## 2 Lap Data
 
-**1285 / 1399 bytes** · rate from menus · array of 22/24 `LapData`
+**1399 bytes** · rate from menus · array of 24 `LapData`
 
 The workhorse packet for timing screens.
 
@@ -177,22 +177,22 @@ from new ones.
 
 ## 4 Participants
 
-**1284 / 1470 bytes** · every 5 seconds
+**1470 bytes** · every 5 seconds
 
 Names, teams and driver IDs, indexed by vehicle index. Arrives infrequently, so
 cache it and expect it to be missing for the first few seconds.
 
-| Field | 2025 | 2026 |
-|---|---|---|
-| `m_driverId` | uint8, 255 = network human | **uint16, 65535 = network human** |
-| `m_networkId` | uint8 | **uint16** |
-| `m_teamId` | uint8 | **uint16** |
-| `m_aiControlled` | 1 = AI, 0 = human | same |
-| `m_myTeam` | 1 = My Team entry | same |
-| `m_name[32]` | UTF-8, null-terminated, truncated with U+2026 | same |
-| `m_techLevel` | F1 World tech level | same |
-| `m_platform` | 1 Steam, 3 PlayStation, 4 Xbox, 6 Origin, 255 unknown | same |
-| `m_numColours` + `m_liveryColours[4]` | RGB triples; only the first `m_numColours` are valid | same |
+| Field | Meaning |
+|---|---|
+| `m_driverId` | **uint16, 65535 = network human** |
+| `m_networkId` | uint16 |
+| `m_teamId` | uint16 |
+| `m_aiControlled` | 1 = AI, 0 = human |
+| `m_myTeam` | 1 = My Team entry |
+| `m_name[32]` | UTF-8, null-terminated, truncated with U+2026 |
+| `m_techLevel` | F1 World tech level |
+| `m_platform` | 1 Steam, 3 PlayStation, 4 Xbox, 6 Origin, 255 unknown |
+| `m_numColours` + `m_liveryColours[4]` | RGB triples; only the first `m_numColours` are valid |
 
 Packet-level: `m_numActiveCars`.
 
@@ -203,7 +203,7 @@ Resolve display names as: if `m_driverId` is the network-human sentinel, use
 
 ## 5 Car Setups
 
-**1133 / 1233 bytes** · 2 per second
+**1233 bytes** · 2 per second
 
 Wings, differential, camber/toe, suspension, ride height, brakes, tyre
 pressures, ballast, fuel load. Plus packet-level `m_nextFrontWingValue`
@@ -216,7 +216,7 @@ the "Your Telemetry" setting. See `data-visibility.md`.
 
 ## 6 Car Telemetry
 
-**1352 / 1448 bytes** · rate from menus · array of 22/24 `CarTelemetryData`
+**1448 bytes** · rate from menus · array of 24 `CarTelemetryData`
 
 | Field | Notes |
 |---|---|
@@ -230,7 +230,7 @@ the "Your Telemetry" setting. See `data-visibility.md`.
 | `m_revLightsPercent`, `m_revLightsBitValue` | Bit 0 = leftmost LED, bit 14 = rightmost |
 | `m_brakesTemperature[4]` | Celsius, uint16, **RL RR FL FR** |
 | `m_tyresSurfaceTemperature[4]`, `m_tyresInnerTemperature[4]` | Celsius, uint8, RL RR FL FR |
-| `m_engineTemperature` | **uint16 in 2025, uint8 in 2026** |
+| `m_engineTemperature` | **uint8** |
 | `m_tyresPressure[4]` | PSI, RL RR FL FR |
 | `m_surfaceType[4]` | Surface ID per wheel - detect off-track excursions |
 
@@ -241,7 +241,7 @@ Packet-level: `m_mfdPanelIndex`, `m_mfdPanelIndexSecondaryPlayer`,
 
 ## 7 Car Status
 
-**1239 / 1445 bytes** · rate from menus
+**1445 bytes** · rate from menus
 
 Fuel, ERS, tyres, DRS availability, flags. Heavily affected by the "Your
 Telemetry" restriction.
@@ -261,16 +261,16 @@ Telemetry" restriction.
 | `m_vehicleFIAFlags` | -1 unknown, 0 none, 1 green, 2 blue, 3 yellow |
 | `m_enginePowerICE`, `m_enginePowerMGUK` | Watts |
 | `m_ersStoreEnergy` | Joules (max 4 MJ) |
-| `m_ersDeployMode` | 0 none, 1 medium, 2 hotlap, 3 boost (called "overtake" in the 2025 docs - same value) |
+| `m_ersDeployMode` | 0 none, 1 medium, 2 hotlap, 3 boost |
 | `m_ersHarvestedThisLapMGUK/MGUH`, `m_ersDeployedThisLap` | Joules |
-| `m_ersHarvestLimitPerLap` | **2026 only** - the per-lap harvest cap, needed to show harvest as a percentage under 2026 regs |
+| `m_ersHarvestLimitPerLap` | The per-lap harvest cap, needed to show harvest as a percentage under 2026 regs |
 | `m_networkPaused` | |
 
 ---
 
 ## 8 Final Classification
 
-**1042 / 1134 bytes** · once at the end of a race
+**1134 bytes** · once at the end of a race
 
 Positions, laps, points, pit stops, best lap, total race time (double,
 seconds, excluding penalties), penalty totals, and up to 8 tyre stints with
@@ -285,17 +285,17 @@ Only the first `m_numCars` entries are meaningful.
 
 ## 9 Lobby Info
 
-**954 / 1062 bytes** · twice per second while in a lobby
+**1062 bytes** · twice per second while in a lobby
 
 Per player: AI flag, team, nationality, platform, name, car number, telemetry
 setting, tech level and `m_readyStatus` (0 not ready, 1 ready, 2 spectating).
-`m_teamId` is uint8 in 2025 (255 = none) and uint16 in 2026 (65535 = none).
+`m_teamId` is uint16 (65535 = none).
 
 ---
 
 ## 10 Car Damage
 
-**1041 / 1133 bytes** · 10 per second
+**1133 bytes** · 10 per second
 
 `m_tyresWear[4]` is a float percentage; everything else is uint8 percentage or
 a 0/1 fault flag. Wing damage is split front-left / front-right / rear. Engine
@@ -309,7 +309,7 @@ All wheel arrays are RL RR FL FR. Restricted for other players.
 
 ## 11 Session History
 
-**1460 bytes (both)** · 20 per second, **cycling one car per packet**
+**1460 bytes** · 20 per second, **cycling one car per packet**
 
 This packet does not describe all cars at once. Each transmission covers a
 single `m_carIdx`, cycling through the field, so in a 20-car race you get each
@@ -331,7 +331,7 @@ sent - the natural moment to write out a race report.
 
 ## 12 Tyre Sets
 
-**231 bytes (both)** · 20 per second, cycling one car per packet
+**231 bytes** · 20 per second, cycling one car per packet
 
 20 sets (13 dry + 7 wet) with compound, wear, availability, recommended
 session, `m_lifeSpan` (laps left), `m_usableLife` (recommended max laps),
@@ -344,7 +344,7 @@ Entirely hidden for players with restricted telemetry.
 
 ## 13 Motion Ex
 
-**273 bytes (both)** · rate from menus · **player car only**
+**273 bytes** · rate from menus · **player car only**
 
 Suspension position/velocity/acceleration, wheel speed, slip ratio, slip angle,
 lateral/longitudinal/vertical forces, local and angular velocity and
@@ -360,7 +360,7 @@ slip angles).
 
 ## 14 Time Trial
 
-**101 / 104 bytes** · 1 per second · **Time Trial mode only**
+**104 bytes** · 1 per second · **Time Trial mode only**
 
 Three `TimeTrialDataSet` blocks: player session best, personal best, rival.
 Each has car index, team, lap and sector times in ms, assist flags,
@@ -373,7 +373,7 @@ Always check `m_valid` before displaying - an unset PB is not a 0.000 lap.
 
 ## 15 Lap Positions
 
-**1131 / 1231 bytes** · 1 per second
+**1231 bytes** · 1 per second
 
 `m_positionForVehicleIdx[50][cars]` - the position each car held at the start
 of each lap, for building a position-change chart. `0` means no record.
@@ -384,7 +384,7 @@ will lose the first half of a 60-lap race.
 
 ---
 
-## 16 Car Telemetry 2 (2026 only)
+## 16 Car Telemetry 2
 
 **269 bytes** · rate from menus · array of 24 `CarTelemetry2Data`
 

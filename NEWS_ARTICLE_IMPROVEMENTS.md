@@ -22,11 +22,3 @@ stay after the writer: number and citation checks, sentence verification, one re
 
 `dossier.ts` already builds a per-driver `d.<name>` roll-up of contact, penalties, overtakes and
 positions; profiles would extend that into a full, separate step.
-
-## Other ideas
-
-- A "Read the race report →" button on the ended dashboard and on `/me` (`drivers_mentioned` already
-  supports "you're in this one").
-- Qualifying-only or practice articles, and season reviews.
-- Mapping gamertags to Discord nicknames in prose.
-- Regression tests that lock article quality down, once the output is good.

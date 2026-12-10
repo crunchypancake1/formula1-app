@@ -269,54 +269,21 @@ Manual setup, in order (later steps need values from earlier ones):
 `formula1-news` has no route and no public surface. A `* * * * *` Cron Trigger
 finds finished league races with no article, and a Workflow (`race-article`)
 generates and saves each one to `news.articles`. `web` serves `/news` and
-`/news/:slug`; `bot` announces new articles on its minute tick.
+`/news/:slug`; `bot` announces new articles on its minute tick. It deploys from
+`master` through its own Workers Builds connection (root directory `news`), and
+`news.articles` is created by the listener's schema run.
 
-- **Workers Builds**: add a build connection for the repo with root directory
-  `news`, deploying from `master` like the others.
-- **AI Gateway**: create a gateway named `f1-news` (the `AI_GATEWAY_ID` var) in the
-  dashboard under AI → AI Gateway, with logging on and caching off. Every prompt and
-  response is logged there; it also shows cost and can cap spend.
-- **Models**: `PLANNER_MODEL` and `WRITER_MODEL` in `news/wrangler.jsonc`.
-- **Discord**: set `DISCORD_NEWS_CHANNEL_ID` in `bot/wrangler.jsonc` to the channel
-  that receives the announcement embeds; empty disables the step.
-- **Schema**: `news.articles` is created by the listener's schema run, so rebuild the
-  listener image and restart it after pulling.
-- **Rerun an article**: `npx wrangler workflows trigger race-article '{"sessionUid":"…"}'`
-  overwrites the stored article and leaves `announced_at` alone, so it is not reposted.
-- **Local preview**: `npm run dev` in `news/` serves `GET /preview/:sessionUid` (optional
-  `?planner=<model>&writer=<model>`), which returns the pipeline's intermediate output as
-  JSON without saving. The AI binding runs remotely under `wrangler dev`, so it needs
-  Cloudflare auth.
+Configuration lives in `wrangler.jsonc`: `PLANNER_MODEL` and `WRITER_MODEL` in
+`news/`, and `DISCORD_NEWS_CHANNEL_ID` in `bot/` (empty disables the announcement).
+The `f1-news` AI Gateway logs every prompt and response with its cost.
 
-#### Debugging a missing or failed article
-
-Status as of the first deploy: the pipeline had been exercised only offline (model calls made by hand
-through the Cloudflare connector). It had not yet run on the live `AI` binding, so a first failure is
-more likely a binding, gateway or Hyperdrive problem than a logic bug.
-
-1. **Database first.** `SELECT session_uid, status, error, announced_at FROM news.articles ORDER BY created_at DESC`
-   in the `f1_app` database (`docker exec f1_postgres psql -U postgres f1_app`). No row means the cron never
-   claimed the race; `failed` carries the reason in `error`; `published` with no page means `web`.
-2. **Why no row.** `racesReady` (`news/src/queries.ts`) needs a main race (`RACE`, `RACE_2`, `RACE_3`), a
-   `SEND` race-control event 3 minutes to 24 hours old, a `race_classification`, and no article row. Races
-   older than 24 hours are skipped by design; rerun one by creating a `race-article` Workflow instance with
-   `{"sessionUid": "…"}`.
-3. **Worker logs and runs.** Use the Cloudflare connector (`search` + `execute`), not wrangler: the Worker is
-   `formula1-news`; Workflow instances are under `/accounts/{id}/workflows/race-article/instances`; telemetry
-   queries are `POST /accounts/{id}/workers/observability/telemetry/query`. Build logs are
-   `/builds/builds/{build_uuid}/logs` (the build trigger is for root directory `/news/`).
-4. **Model calls.** AI Gateway `f1-news` logs every prompt and response, with cost. `ai.ts` tries the
-   Responses shape for gpt-oss and chat completions for the rest, then a plain body. `reasoning_effort`
-   models can spend the whole token budget on reasoning and return empty text; raise `maxTokens` or lower
-   effort before blaming the prompt.
-5. **Why a draft was rejected.** `generate` returns a trace (dossier, plan, drafts, checker problems,
-   unsupported sentences, token usage). Locally, `npm run dev` in `news/` serves
-   `GET /preview/:sessionUid` with that trace (needs Cloudflare auth for the remote AI binding).
-   Number checks are per sentence against the cited facts; a lead paragraph that still fails them, or a body
-   under 400 words, fails the run.
-6. **Nothing announced in Discord.** `DISCORD_NEWS_CHANNEL_ID` in `bot/wrangler.jsonc` is empty until set.
-7. **No data.** The local database holds only races the listener recorded; an empty `telemetry.sessions` means
-   there is nothing to write about, not a broken Worker.
+If an article is missing, start with
+`SELECT session_uid, status, error, announced_at FROM news.articles` in `f1_app`:
+no row means the cron never claimed the race (it needs a main race whose `SEND` event is
+3 minutes to 24 hours old, with a `race_classification`), `failed` carries the reason in
+`error`, and `published` with no page points at `web`. Worker runs, Workflow instances and
+build logs are reachable through the Cloudflare connector. Reasoning models can spend the
+whole token budget and return empty text, so check `maxTokens` before the prompt.
 
 ### Personal driver view (`/me`)
 

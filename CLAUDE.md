@@ -66,13 +66,12 @@ real packet dataclasses for service tests — use it rather than hand-rolled
 ### Workers and shared package (TypeScript: `web/`, `bot/`, `auth/`, `news/`, `packages/db/`)
 
 npm workspaces — run `npm install` at the repo root. Same scripts in all five
-(`packages/db` has no dev/deploy):
+(`packages/db` has no dev):
 
 ```bash
-npm run dev         # wrangler dev
+npm run dev         # local Workers runtime
 npm test            # vitest run
 npm run typecheck   # tsc --noEmit
-npm run deploy      # wrangler deploy — see below, not the normal path
 ```
 
 From the repo root, `npm test --workspaces` / `npm run typecheck --workspaces`
@@ -107,8 +106,7 @@ image, not your working tree. `LISTENER_IMAGE` overrides the tag.
 
 ## Deployment
 
-Everything ships from a push to `master`. Never run `wrangler deploy` /
-`npm run deploy` by hand: it puts a version live outside the pipeline.
+Everything ships from a push to `master`; nothing is deployed by hand.
 
 - **Workers** — `formula1-web`, `-bot`, `-auth` and `-news` each have their own
   Workers Builds connection (root directory = the package, build `npm install`,
@@ -127,20 +125,18 @@ Everything ships from a push to `master`. Never run `wrangler deploy` /
 To check a deploy, read the build for the pushed commit and then hit the health
 endpoints (`/api/health`, `/bot/health`).
 
-### Tools: MCP servers over `wrangler` and `gh`
+### Tools: MCP servers first
 
-- **Cloudflare** — use the Cloudflare MCP server for anything about deployed
-  state: `search` the API spec, then `execute`. That covers Workers Builds
+The Cloudflare and GitHub MCP servers are installed for this project. Use them
+for anything touching either account.
+
+- **Cloudflare** — `search` the API spec, then `execute`: Workers Builds
   history and logs (`/accounts/{id}/builds/workers/{worker_tag}/builds`; the tag
-  comes from `GET /workers/scripts`), Worker settings and bindings, KV keys,
-  Hyperdrive, Access apps and identity providers, Workflow instances, AI Gateway
-  logs. Use its `docs` tool for product questions. Keep `wrangler` for local
-  work (`dev`, tests). Its login is interactive and the local token lacks the
-  Workers Routes permission, so it is not a way to inspect or change the account.
-- **GitHub** — use the GitHub MCP server for PRs, issues, commits and remote
-  file reads; `git` for local commits and pushes. Fall back to `gh` only for
-  what the MCP server lacks, such as Actions runs (`gh run list --workflow
-  listener-image.yml`).
+  comes from `GET /workers/scripts`), Worker settings, bindings and secrets, KV
+  keys, Hyperdrive, Access apps and identity providers, Workflow instances, AI
+  Gateway logs. Use its `docs` tool for product questions.
+- **GitHub** — PRs, issues, commits, branches, remote files, and pushing
+  changes to `master`.
 
 ## Architecture
 

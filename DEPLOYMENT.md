@@ -121,9 +121,8 @@ branches on `event.cron` to tell them apart). It needs:
   by name. Other text channels with that name, and old `archive-<track>-<date>`
   channels, are deleted 20 per tick.
 - `DISCORD_BOT_TOKEN` — the first binding against the shared Secrets Store
-  (`d947ac5bb8ef4800ac46fc59128a1a09`, see the table above). Create it once
-  with `npx wrangler secrets-store secret create <store-id> --name
-  discord-bot-token --scopes workers`, then paste in a bot token from the
+  (`d947ac5bb8ef4800ac46fc59128a1a09`, see the table above). Create
+  `discord-bot-token` there once (scope `workers`) holding a bot token from the
   Discord Developer Portal with `Manage Channels` + `Send Messages` +
   `Manage Messages` + `Manage Roles` permissions in that guild.
 - `DISCORD_PUBLIC_KEY` (`vars`) — from the Developer Portal's **General
@@ -218,13 +217,13 @@ It also needs a `BOT_STATE` binding — the same KV namespace id as `formula1-bo
 (`kv_namespaces` in `auth/wrangler.jsonc`), read-only from this Worker's side;
 `formula1-bot`'s cron tick owns the writes.
 
-Secrets (Secrets Store, same store as the table above):
+Secrets (Secrets Store, same store as the table above, scope `workers`):
 
-| Secret name | Purpose | Create with |
-|---|---|---|
-| `discord-oauth-client-secret` | Discord OAuth2 code exchange | `npx wrangler secrets-store secret create d947ac5bb8ef4800ac46fc59128a1a09 --name discord-oauth-client-secret --scopes workers` |
-| `access-client-secret` | Value Access is configured with; `/auth/token` checks incoming requests against it (we invent this string, Access doesn't issue it) | same command, `--name access-client-secret` |
-| `oidc-signing-key` | EC (ES256, P-256) PKCS8 private key PEM, signs the id_token plus the two internal-only relay-state/auth-code JWTs | same command, `--name oidc-signing-key` |
+| Secret name | Purpose |
+|---|---|
+| `discord-oauth-client-secret` | Discord OAuth2 code exchange |
+| `access-client-secret` | Value Access is configured with; `/auth/token` checks incoming requests against it (we invent this string, Access doesn't issue it) |
+| `oidc-signing-key` | EC (ES256, P-256) PKCS8 private key PEM, signs the id_token plus the two internal-only relay-state/auth-code JWTs |
 
 Manual setup, in order (later steps need values from earlier ones):
 
@@ -239,7 +238,7 @@ Manual setup, in order (later steps need values from earlier ones):
    redirect URI `https://f1.crunchypancake.com/auth/callback` → copy the
    OAuth2 Client ID into `vars.DISCORD_OAUTH_CLIENT_ID`, the Client Secret
    into `discord-oauth-client-secret`.
-4. Deploy `auth/` (`npm run deploy` from `auth/`) so the endpoints exist.
+4. Push to `master` so the `auth` endpoints are live.
 5. Cloudflare Zero Trust → Settings → Authentication → Add identity
    provider → OpenID Connect: Auth URL
    `https://f1.crunchypancake.com/auth/authorize`, Token URL `.../auth/token`,

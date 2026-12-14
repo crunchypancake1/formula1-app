@@ -2,10 +2,8 @@
   "name": "formula1-app",
   "private": true,
   "workspaces": [
-    "auth",
-    "bot",
-    "news",
-    "web",
-    "packages/*"
+    "code/news",
+    "code/web",
+    "code/packages/*"
   ]
 }

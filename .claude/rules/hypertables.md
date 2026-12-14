@@ -1,10 +1,10 @@
 ---
 paths:
-  - "listener/database/**"
-  - "packages/db/src/**"
-  - "web/worker/queries/**"
-  - "bot/src/queries/**"
-  - "news/src/**"
+  - "code/listener/database/**"
+  - "code/packages/db/src/**"
+  - "code/web/worker/queries/**"
+  - "code/web/worker/bot/queries/**"
+  - "code/news/src/**"
 ---
 
 `car_frame`, `car_frame_damage`, `car_frame_motion_ex` and `session_timeline` are

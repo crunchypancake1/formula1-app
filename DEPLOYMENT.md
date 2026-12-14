@@ -7,8 +7,6 @@
 | Cloudflare Tunnel | `Home Network` | `9e35418e-b4db-4925-a652-3869c4f5c964` |
 | Workers VPC service | `f1-postgres` | `019fed9e-c8cd-7672-bdbf-44b1cafbcddb` |
 | Hyperdrive | `f1-db` | `ded8933c250e438cac3a2d76b2f97b5e` |
-| Secrets Store | *(shared)* | `d947ac5bb8ef4800ac46fc59128a1a09` |
-| KV namespace | `BOT_STATE` | `f95fefa1c9e245daaa8ed60a9230579b` |
 
 The tunnel predates this project and already has private network access to the
 database host. Nothing about it is managed here.
@@ -91,172 +89,152 @@ startup. Hyperdrive holds no schema state (query caching is disabled and
 
 | Worker | Route | Health check |
 |---|---|---|
-| `formula1-web` | `f1.crunchypancake.com` | `GET /api/health` |
-| `formula1-bot` | `f1.crunchypancake.com/bot*` | `GET /bot/health` |
-| `formula1-auth` | `f1.crunchypancake.com/auth*` | *(none — OIDC endpoints only, see below)* |
+| `formula1-web` (dashboard, bot, auth) | `f1.crunchypancake.com` | `GET /api/health`, `GET /bot/health` |
 | `formula1-news` | *(none — cron + Workflow)* | *(none)* |
 
-Each deploys from `master` through its own Workers Builds connection, with the
-root directory set to its package (build `npm install`, deploy
-`npx wrangler deploy`). The watch paths are `*`, so every push to `master`
-redeploys all four.
+Each Worker deploys from `master` through its own Workers Builds connection.
+The root directory is the Worker's folder, and the watch paths (relative to the
+repo root) scope the build:
+
+| Worker | Root directory | Watch paths |
+|---|---|---|
+| `formula1-web` | `/code/web/` | `code/web/*`, `code/packages/*`, `package.json`, `package-lock.json` |
+| `formula1-news` | `/code/news/` | `code/news/*`, `code/packages/*`, `package.json`, `package-lock.json` |
+
+Both use build command
+`npm ci && npm test && npm test --workspace=@f1/db && npm run typecheck`, deploy
+command `npx wrangler deploy`, and build caching on. A failing test or typecheck
+fails the build and leaves the previous version live.
+
+Each Worker's `wrangler.jsonc` holds every non-secret setting. Secrets are Worker
+secrets, listed in `secrets.required`, so a deploy with one missing fails and
+names it. Local `wrangler dev` reads them from `code/web/.dev.vars` (gitignored).
+`npm run types` in the Worker directory regenerates the committed
+`worker-configuration.d.ts` after any `wrangler.jsonc` change.
 
 The health endpoints verify connectivity end to end (Worker → Hyperdrive →
 tunnel → Postgres) and probe for F1 26 marker columns
-(`packages/db/src/health.ts`), so they return 503 with the missing markers
+(`code/packages/db/src/health.ts`), so they return 503 with the missing markers
 listed if the database schema is stale.
 
-### Bot Discord session cards
+### Access
 
-`formula1-bot` runs two Cron Triggers (`bot/wrangler.jsonc`'s
-`triggers.crons`): `* * * * *` posts and finalizes session cards,
-registers slash commands, and snapshots the guild roster to KV every minute;
-`0 * * * *` reconciles team roles once an hour (`src/index.ts`'s `scheduled()`
-branches on `event.cron` to tell them apart). It needs:
+Access protects the `f1.crunchypancake.com` hostname ("Formula 1 Web", destination
+`f1.crunchypancake.com`). Two Bypass applications, each with one policy
+`decision: bypass, include: everyone`, carve out the paths Access can't gate:
 
-- `DISCORD_GUILD_ID` (`vars` in `bot/wrangler.jsonc`) — the target server's id.
-- `DISCORD_CHANNEL_NAME` (`vars`, defaults to `active-session`) — the one
-  persistent channel the bot reuses for every session. Its id is cached in
-  `BOT_STATE` (`channel:v1`); delete that key to make the bot re-adopt a channel
-  by name. Other text channels with that name, and old `archive-<track>-<date>`
-  channels, are deleted 20 per tick.
-- `DISCORD_BOT_TOKEN` — the first binding against the shared Secrets Store
-  (`d947ac5bb8ef4800ac46fc59128a1a09`, see the table above). Create
-  `discord-bot-token` there once (scope `workers`) holding a bot token from the
-  Discord Developer Portal with `Manage Channels` + `Send Messages` +
-  `Manage Messages` + `Manage Roles` permissions in that guild.
-- `DISCORD_PUBLIC_KEY` (`vars`) — from the Developer Portal's **General
-  Information** page. It only ever verifies inbound signatures, so it is not a
-  secret and stays in `wrangler.jsonc` rather than the Secrets Store. The
-  application id is deliberately *not* configured: the bot token already
-  identifies the app, so `currentApplicationId` reads it from
-  `GET /applications/@me` when a command sync actually happens, and inbound
-  interactions carry it in their payload.
-- `BOT_STATE` — the KV namespace above (command fingerprint, guild roster,
-  session channel id). Clearing it just makes the next tick rebuild them.
+| Application | Destinations | Why |
+|---|---|---|
+| Formula 1 Bot | `f1.crunchypancake.com/bot`, `/bot/*` | Discord posts interactions and webhook events without Access headers |
+| Formula 1 Auth | `f1.crunchypancake.com/auth`, `/auth/*` | Access's own IdP callback and the not-yet-signed-in browser |
 
-`Manage Roles` is what lets the bot create the per-team roles, and the bot's
-own highest role has to sit **above** the roles it manages in the guild's role
-list — Discord refuses `POST /guilds/{id}/roles` for a position at or above the
-caller's own. If the role step logs a `403`, that ordering is why.
+A more specific path takes precedence over the hostname application. If login
+loops or Discord's endpoint probe fails, check:
 
-### Bot slash commands and webhook events
+```sh
+for p in / /api/health /bot /bot/health /auth/jwks /auth/.well-known/openid-configuration; do
+  printf '%-45s ' "$p"; curl -sS -o /dev/null -w '%{http_code}\n' "https://f1.crunchypancake.com$p"
+done
+# 302 for / and /api/health; 200 for everything under /bot and /auth
+```
 
-The cron tick is outbound-only, but slash commands are not: Discord POSTs
-those *to* the Worker, so unlike the session cards they need a publicly
-reachable URL. Two Developer Portal fields point at it, both on the
-**General Information** page:
+### Settings and secrets
+
+`vars` in `code/web/wrangler.jsonc`:
+
+| Var | Value |
+|---|---|
+| `PUBLIC_ORIGIN` | the site origin; the OIDC issuer is `${PUBLIC_ORIGIN}/auth` |
+| `DISCORD_GUILD_ID` | the target server |
+| `DISCORD_PUBLIC_KEY` | Developer Portal → General Information; it only verifies signatures |
+| `DISCORD_OAUTH_CLIENT_ID` | Developer Portal → OAuth2 |
+| `DISCORD_NEWS_CHANNEL_ID` | where race reports are announced; empty disables it |
+| `ACCESS_TEAM_DOMAIN` | bare `<team>.cloudflareaccess.com` |
+| `ACCESS_POLICY_AUD` | the "Formula 1 Web" application's AUD tag |
+| `ACCESS_CLIENT_ID` | an arbitrary string, also entered in the Access identity provider |
+
+Worker secrets on `formula1-web` (dashboard → Settings → Variables and Secrets):
+
+| Secret | Purpose |
+|---|---|
+| `DISCORD_BOT_TOKEN` | bot token with `Manage Channels`, `Send Messages`, `Manage Messages`, `Manage Roles` in the guild |
+| `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 code exchange |
+| `ACCESS_CLIENT_SECRET` | an arbitrary string, entered in the Access identity provider; `/auth/token` checks incoming requests against it |
+| `OIDC_SIGNING_KEY` | EC (ES256, P-256) PKCS8 private key PEM; RSA fails to import. `openssl ecparam -name prime256v1 -genkey -noout \| openssl pkcs8 -topk8 -nocrypt` |
+
+`BOT_STATE` is a KV namespace with no id in `wrangler.jsonc`; the first deploy
+provisions it. It holds the command fingerprint, the guild roster (`members:v1`) and
+the session channel id (`channel:v1`). Clearing it makes the next tick rebuild them.
+
+### Bot (`/bot`, cron)
+
+Two Cron Triggers (`triggers.crons`): `* * * * *` posts and finalizes session
+cards, registers slash commands, snapshots the guild roster to KV and announces
+new race reports; `0 * * * *` reconciles team roles (`scheduled()` in
+`worker/index.ts` branches on `event.cron`).
+
+The one persistent channel the bot reuses for every session is named
+`active-session`. Its id is cached in `BOT_STATE`; delete `channel:v1` to make the
+bot re-adopt a channel by name. Other text channels with that name, and old
+`archive-<track>-<date>` channels, are deleted 20 per tick.
+
+`Manage Roles` lets the bot create the per-team roles, and the bot's own highest
+role has to sit **above** the roles it manages in the guild's role list; Discord
+refuses `POST /guilds/{id}/roles` for a position at or above the caller's own. A
+`403` from the role step means that ordering is wrong.
+
+Slash commands are POSTed by Discord to the Worker, so they need the public URL.
+Two Developer Portal fields (General Information) point at it:
 
 | Portal field | Value |
 |---|---|
 | Interactions Endpoint URL | `https://f1.crunchypancake.com/bot/interactions` |
 | Event Webhooks URL (optional) | `https://f1.crunchypancake.com/bot/events` |
 
-Saving either one makes Discord immediately probe it — a signed request that
-must be answered correctly, then a corrupted one that must come back `401`.
-`bot/src/discord/verify.ts` handles both; if the portal reports the endpoint
-could not be verified, the cause is almost always one of the next two items
-rather than the code.
+Saving either makes Discord probe it with a signed request that must be answered
+correctly, then a corrupted one that must return `401`
+(`worker/bot/discord/verify.ts`). The Worker must already be deployed, and
+`DISCORD_PUBLIC_KEY` set, when you press Save. Slash commands register from the
+cron tick within a minute of a deploy.
 
-Note that `DISCORD_PUBLIC_KEY` has to be set *before* saving the URL — with it
-empty, `verifyDiscordRequest` rejects everything and the probe fails.
+### Discord OIDC wrapper (`/auth`)
 
-**Deploy before saving the URL.** The endpoint has to exist and be live at the
-moment you press Save, so `git push` to `master` first.
+Cloudflare Access uses Discord server membership as an identity provider. `/auth`
+runs the Discord OAuth flow, checks guild membership against the roster in
+`BOT_STATE` (only as fresh as the last tick, up to a minute), then mints an `ES256`
+JWT that Access consumes as an OIDC `id_token`. It never touches the database.
 
-**Access needs no exclusion rule.** The Access application ("Formula 1 Web")
-has the `formula1-web` *Worker* as its destination, not the hostname, so only
-requests that reach `web` get the login redirect. `/bot*` requests go to
-`formula1-bot` and never meet Access, as long as the route pattern matches.
-The trailing `*` matters: a `/bot` pattern lets `/bot/interactions` fall
-through to `web`, which answers Discord with a 302 to the login page rather
-than a PONG.
+Zero Trust setup, in order:
 
-Verify with curl after deploying; an Access redirect here means the route
-pattern is wrong, not the Access policy:
-
-```sh
-curl -sS -o /dev/null -w '%{http_code}\n' https://f1.crunchypancake.com/bot
-# 200, not 302
-```
-
-Slash commands register themselves from the cron tick within a minute of a deploy.
-
-### Discord OIDC wrapper (`formula1-auth`)
-
-`formula1-auth` lets Cloudflare Access use Discord server membership as an
-identity provider for `f1.crunchypancake.com`. It runs the Discord OAuth
-dance, checks guild membership against the roster `formula1-bot`'s cron tick
-snapshots into the shared `BOT_STATE` KV namespace (`src/members.ts`, key
-`members:v1`, only as fresh as the last cron tick — up to ~1 minute), then
-mints its own signed JWT (`ES256`) that Access consumes as an OIDC
-`id_token`. It never touches the database — no Hyperdrive binding.
-
-It's deployed via a path-scoped **Route**
-(`f1.crunchypancake.com/auth*`, `auth/wrangler.jsonc`), not a Custom Domain
-— routes with path patterns take precedence over `web`'s Custom Domain on
-the same hostname, the same "same hostname, different Worker on a sub-path"
-pattern already used for `crunchypancake.com/mcp` (linkwarden).
-
-It also needs a `BOT_STATE` binding — the same KV namespace id as `formula1-bot`'s
-(`kv_namespaces` in `auth/wrangler.jsonc`), read-only from this Worker's side;
-`formula1-bot`'s cron tick owns the writes.
-
-Secrets (Secrets Store, same store as the table above, scope `workers`):
-
-| Secret name | Purpose |
-|---|---|
-| `discord-oauth-client-secret` | Discord OAuth2 code exchange |
-| `access-client-secret` | Value Access is configured with; `/auth/token` checks incoming requests against it (we invent this string, Access doesn't issue it) |
-| `oidc-signing-key` | EC (ES256, P-256) PKCS8 private key PEM, signs the id_token plus the two internal-only relay-state/auth-code JWTs |
-
-Manual setup, in order (later steps need values from earlier ones):
-
-1. Generate an EC (P-256) keypair (e.g. `jose.generateKeyPair("ES256")` in a
-   throwaway script, or `openssl ecparam -name prime256v1 -genkey` +
-   `openssl pkcs8`); store the PKCS8 private key PEM as `oidc-signing-key`.
-   An RSA key will fail to import — `tokens.ts` hardcodes `ES256`.
-2. Invent two arbitrary strings for `ACCESS_CLIENT_ID` /
-   `access-client-secret`. Put the client ID in `auth/wrangler.jsonc`'s
-   `vars.ACCESS_CLIENT_ID`, the secret in the Secrets Store.
-3. Discord Developer Portal → the bot's application → OAuth2 tab → add
-   redirect URI `https://f1.crunchypancake.com/auth/callback` → copy the
-   OAuth2 Client ID into `vars.DISCORD_OAUTH_CLIENT_ID`, the Client Secret
-   into `discord-oauth-client-secret`.
-4. Push to `master` so the `auth` endpoints are live.
-5. Cloudflare Zero Trust → Settings → Authentication → Add identity
-   provider → OpenID Connect: Auth URL
+1. Settings → Authentication → Add identity provider → OpenID Connect: Auth URL
    `https://f1.crunchypancake.com/auth/authorize`, Token URL `.../auth/token`,
-   Certificate URL `.../auth/jwks`, Client ID/Secret = the values from step 2.
-6. Zero Trust → Access → Applications: add a self-hosted application whose
-   destination is the `formula1-web` **Worker**, not the hostname. `/auth*`
-   requests are served by `formula1-auth`, so they stay outside Access without
-   any path exclusion. A hostname destination would cover `/auth/*` too, and
-   Access would intercept its own IdP callback, which shows up as a login loop:
+   Certificate URL `.../auth/jwks`, Client ID/Secret = `ACCESS_CLIENT_ID` /
+   `ACCESS_CLIENT_SECRET`.
+2. Same page → the provider → Optional configurations → **OIDC Claims**: add
+   `discord_id` and `preferred_username`. Without them `readViewer` returns `null`
+   for every request and `/me` never shows a button.
+3. Discord Developer Portal → OAuth2 → add redirect URI
+   `https://f1.crunchypancake.com/auth/callback`.
+4. Access Policy: "Login Method is Discord". Guild membership is enforced inside
+   `/auth` before any code is minted, so no email allowlist is needed.
 
-   ```sh
-   curl -sS -o /dev/null -w '%{http_code}\n' https://f1.crunchypancake.com/auth/jwks
-   # 200 = outside Access. 302 = Access covers /auth and needs scoping.
-   ```
-7. Access Policy: "Login Method is Discord" — no email allowlist needed,
-   guild membership is already the sole gate, enforced inside the wrapper
-   before any code is ever minted.
-8. Set `vars.ACCESS_TEAM_DOMAIN` to the `<team-name>.cloudflareaccess.com`
-   value and redeploy `auth/` — `/authorize` validates incoming
-   `redirect_uri`s against it (open-redirect guard).
+### Personal driver view (`/me`)
+
+`worker/access.ts` verifies the Access JWT against `ACCESS_TEAM_DOMAIN` and
+`ACCESS_POLICY_AUD`, reads the viewer's Discord id from its `custom` claim, and
+matches it to a driver by Discord handle and server nickname (the nickname comes
+from the `BOT_STATE` roster).
 
 ### Race reports (`formula1-news`)
 
 `formula1-news` has no route and no public surface. A `* * * * *` Cron Trigger
 finds finished league races with no article, and a Workflow (`race-article`)
 generates and saves each one to `news.articles`. `web` serves `/news` and
-`/news/:slug`; `bot` announces new articles on its minute tick. It deploys from
-`master` through its own Workers Builds connection (root directory `news`), and
+`/news/:slug`; the bot announces new articles on its minute tick.
 `news.articles` is created by the listener's schema run.
 
-Configuration lives in `wrangler.jsonc`: `PLANNER_MODEL` and `WRITER_MODEL` in
-`news/`, and `DISCORD_NEWS_CHANNEL_ID` in `bot/` (empty disables the announcement).
-The `f1-news` AI Gateway logs every prompt and response with its cost.
+`PLANNER_MODEL` and `WRITER_MODEL` are `vars` in `code/news/wrangler.jsonc`. The
+`f1-news` AI Gateway logs every prompt and response with its cost.
 
 If an article is missing, start with
 `SELECT session_uid, status, error, announced_at FROM news.articles` in `f1_app`:
@@ -266,21 +244,16 @@ no row means the cron never claimed the race (it needs a main race whose `SEND` 
 build logs are reachable through the Cloudflare connector. Reasoning models can spend the
 whole token budget and return empty text, so check `maxTokens` before the prompt.
 
-### Personal driver view (`/me`)
+## Deploy your own
 
-`web` reads the viewer's Discord id from the Access JWT's `custom` claim, which
-the Discord OIDC provider only forwards once configured to:
-
-1. Zero Trust → Settings → Authentication → the Discord OIDC provider →
-   Optional configurations → **OIDC Claims**: add `discord_id` and
-   `preferred_username`. Without this, `readViewer` returns `null` for every
-   request and `/me` never shows a button.
-2. Zero Trust → Access → Applications → the application protecting
-   `f1.crunchypancake.com` → copy its **AUD tag** into `web/wrangler.jsonc`'s
-   `vars.ACCESS_POLICY_AUD`, then redeploy `web/`.
-
-`web/wrangler.jsonc`'s `vars.ACCESS_TEAM_DOMAIN` carries the `https://`
-scheme (`jwtVerify`'s `issuer` check needs it), unlike `auth`'s bare
-`<team>.cloudflareaccess.com` value used there as a redirect-URI prefix.
-
-`web` also binds `BOT_STATE` read-only, to match viewers by server nickname.
+1. Cloudflare Tunnel with private network access to the database host, and a
+   Workers VPC service targeting its hostname and port (see Cloudflare resources).
+2. Hyperdrive config over that VPC service, query caching off.
+3. Edit `code/web/wrangler.jsonc` and `code/news/wrangler.jsonc`: the route
+   hostname, `PUBLIC_ORIGIN`, the Hyperdrive id and the `vars`.
+4. Set the four Worker secrets on `formula1-web` (Settings → Variables and
+   Secrets). The first deploy needs them, since `secrets.required` fails without.
+5. Connect `formula1-web` and `formula1-news` to the repo in Workers Builds with
+   the watch paths and build commands above.
+6. Create the Access applications and identity provider (Access, Discord OIDC
+   wrapper), then the Discord Developer Portal URLs (Bot).

@@ -34,7 +34,7 @@ services:
     image: ${LISTENER_IMAGE:-ghcr.io/crunchypancake1/formula1-app/listener:latest}
     build:
       context: .
-      dockerfile: listener/Dockerfile
+      dockerfile: code/listener/Dockerfile
     container_name: f1_listener
     ports:
       - "9999:20777/udp"

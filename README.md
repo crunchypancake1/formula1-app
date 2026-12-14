@@ -13,31 +13,31 @@ F1 26 (UDP :20777)
 │  listener/  │────▶│  TimescaleDB     │◀───────────┬───────────┐
 │  (Python)   │     │  (Postgres 16)   │       Hyperdrive   Hyperdrive
 └─────────────┘     └──────────────────┘            │           │
-                                              ┌───────────┐ ┌──────────┐
-                                              │   web/    │ │   bot/   │
-                                              │ dashboard │ │ Discord  │
-                                              └───────────┘ └──────────┘
+                                              ┌───────────────┐ ┌──────────┐
+                                              │     web/      │ │  news/   │
+                                              │ dashboard,    │ │  race    │
+                                              │ Discord bot,  │ │  reports │
+                                              │ Discord OIDC  │ └──────────┘
+                                              └───────────────┘
                                                     ▲
-                                     Cloudflare Access ─── auth/ (Discord OIDC)
+                                          Cloudflare Access
 ```
 
 | Component | Path | Stack | Runs on |
 |---|---|---|---|
-| UDP listener | `listener/` | Python 3.12, psycopg 3 | Local Docker |
+| UDP listener | `code/listener/` | Python 3.12, psycopg 3 | Local Docker |
 | Database schema | `schema/` | SQL (TimescaleDB / Postgres 16) | Local Docker |
-| Live dashboard | `web/` | TypeScript, Hono | Cloudflare Workers |
-| Discord bot | `bot/` | TypeScript, Hono | Cloudflare Workers |
-| Access OIDC wrapper | `auth/` | TypeScript, Hono, jose | Cloudflare Workers |
-| Race report writer | `news/` | TypeScript, Workflows, Workers AI | Cloudflare Workers |
-| Shared DB layer | `packages/db/` | TypeScript (`@f1/db`) | npm workspace |
+| Dashboard, Discord bot, Access OIDC wrapper | `code/web/` | TypeScript, Hono, jose | Cloudflare Workers |
+| Race report writer | `code/news/` | TypeScript, Workflows, Workers AI | Cloudflare Workers |
+| Shared DB layer | `code/packages/db/` | TypeScript (`@f1/db`) | npm workspace |
 
 ## How it works
 
 The game broadcasts its state as packed C structs over UDP — 17 packet types
 covering motion, lap timing, car status, damage, events, and session state.
-The listener parses these byte-exact (`listener/packets/`), applies business
-rules (`listener/services/`), and writes to Postgres through per-table
-repositories (`listener/database/repositories/`).
+The listener parses these byte-exact (`code/listener/packets/`), applies business
+rules (`code/listener/services/`), and writes to Postgres through per-table
+repositories (`code/listener/database/repositories/`).
 
 The parts that took actual thought:
 
@@ -58,12 +58,12 @@ The parts that took actual thought:
   `UNKNOWN_<value>` with a logged warning, and unseen team IDs are inserted
   on sight, so a game update never takes down collection mid-session.
 
-`web` and `bot` reach the local database through a Cloudflare Tunnel + Workers
+`web` and `news` reach the local database through a Cloudflare Tunnel + Workers
 VPC service + Hyperdrive, sharing typed row models and queries from
-`packages/db`. The dashboard renders a live leaderboard, track map, and
+`code/packages/db`. The dashboard renders a live leaderboard, track map, and
 race-director feed off a polling endpoint; the bot posts and finalizes a card
 per live session into a single `active-session` Discord channel on a one-minute cron, and serves
-slash commands over signed interaction webhooks. `auth/` is a small OIDC
+slash commands over signed interaction webhooks. `/auth` is a small OIDC
 provider that lets Cloudflare Access authenticate visitors against Discord
 guild membership — it touches no telemetry data.
 
@@ -91,7 +91,7 @@ service, Hyperdrive, TLS).
 ```bash
 # Listener — ~250 tests, including full binary race/qualifying simulations
 # that drive generated packet streams through the real dispatcher into Postgres
-cd listener && source .venv/bin/activate
+cd code/listener && source .venv/bin/activate
 pytest
 pyright
 

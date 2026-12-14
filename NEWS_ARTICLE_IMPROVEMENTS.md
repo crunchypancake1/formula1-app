@@ -1,6 +1,6 @@
 # Race article improvements (future work, not started)
 
-The article pipeline is `news/src/generate/` (see "News" in `CLAUDE.md` and the race reports section of
+The article pipeline is `code/news/src/generate/` (see "News" in `CLAUDE.md` and the race reports section of
 `DEPLOYMENT.md`). These are ideas for improving it; none are implemented.
 
 ## Driver profiles

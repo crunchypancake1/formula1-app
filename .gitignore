@@ -22,4 +22,5 @@ certs/
 Thumbs.db
 
 # Built client bundle
-web/public/build/
+code/web/public/build/
+.dev.vars

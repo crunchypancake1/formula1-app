@@ -1,0 +1,59 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "formula1-web",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-08-08",
+  "compatibility_flags": ["nodejs_compat"],
+
+  "build": {
+    "command": "node build.mjs"
+  },
+
+  "assets": {
+    "directory": "./public"
+  },
+
+  "workers_dev": false,
+  "preview_urls": false,
+
+  "triggers": {
+    // The second entry is the hourly branch of `scheduled()` in worker/index.ts.
+    "crons": ["* * * * *", "0 * * * *"]
+  },
+
+  "vars": {
+    "PUBLIC_ORIGIN": "https://f1.crunchypancake.com",
+    "DISCORD_GUILD_ID": "1301861026844643409",
+    "DISCORD_PUBLIC_KEY": "0a73727fe37a0143ce907f6fc2eef628c5b173255a87e898979705b9554dd7a3",
+    "DISCORD_OAUTH_CLIENT_ID": "1277757746460233818",
+    "DISCORD_NEWS_CHANNEL_ID": "",
+    "ACCESS_TEAM_DOMAIN": "crunchypancake.cloudflareaccess.com",
+    "ACCESS_POLICY_AUD": "329cad2e90546ed7e51fb3adf058b1ceb72e4f62f0d75f22e0b264a5712d8e50",
+    "ACCESS_CLIENT_ID": "836727f24aa515f8df5981dabb1bd0801ce00970e75625ae2334c16296a21ae5"
+  },
+
+  "secrets": {
+    "required": [
+      "DISCORD_BOT_TOKEN",
+      "DISCORD_OAUTH_CLIENT_SECRET",
+      "ACCESS_CLIENT_SECRET",
+      "OIDC_SIGNING_KEY"
+    ]
+  },
+
+  "kv_namespaces": [{ "binding": "BOT_STATE" }],
+
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "ded8933c250e438cac3a2d76b2f97b5e",
+      "localConnectionString": "postgresql://postgres:changeme@localhost:7005/f1_app"
+    }
+  ],
+
+  "routes": [{ "pattern": "f1.crunchypancake.com", "custom_domain": true }],
+
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": true }
+  }
+}

@@ -193,9 +193,12 @@ export class TrackMap {
     const text = await this.loadSvg(slug);
     if (!text) return this.showNoMap();
 
-    // An inline SVG's <style> is document-global; its rules live in styles.css under .track-map-wrap.
-    this.container.innerHTML = text.replace(/<style>[\s\S]*?<\/style>/, "").replace("<svg ", '<svg class="track-map-svg" ');
-    const svg = this.container.querySelector<SVGSVGElement>("svg.track-map-svg")!;
+    const parsed = new DOMParser().parseFromString(text, "image/svg+xml").querySelector<SVGSVGElement>("svg");
+    if (!parsed) return this.showNoMap();
+    parsed.querySelectorAll("style").forEach((style) => style.remove());
+    const svg = document.importNode(parsed, true);
+    svg.classList.add("track-map-svg");
+    this.container.replaceChildren(svg);
     const paths = Array.from(svg.querySelectorAll<SVGPathElement>("path.zone"));
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

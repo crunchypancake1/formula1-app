@@ -20,7 +20,7 @@ function props(over: Partial<BoardRowProps> = {}): BoardRowProps {
   };
 }
 
-const cells = (html: string) => [...html.matchAll(/board__cell--(\w+)/g)].map((m) => m[1]);
+const cells = (html: string) => [...html.matchAll(/board__(pos|driver|gap|best|last|pits|grid|tyre|status|up)(?![\w-])/g)].map((m) => m[1]);
 
 describe("board", () => {
   it("names the elements its view updates", () => {
@@ -45,7 +45,8 @@ describe("board", () => {
   it("renders a live race row with its tyre and tip", () => {
     const { className, html } = boardRow(props({ you: true, faded: "idle" }));
     expect(className).toBe("board__row board__row--idle board__row--you");
-    expect(cells(html)).toEqual(["pos", "driver", "gap", "last", "best", "pits", "grid", "up", "tyre", "status"]);
+    expect(cells(html)).toEqual(["pos", "driver", "gap", "last", "best", "pits", "grid", "tyre", "status"]);
+    expect(html).toContain("board__grid--up");
     expect(html).toContain('data-tip="#16 · Ferrari"');
     expect(html).toContain("tyre-button");
   });
@@ -65,7 +66,7 @@ describe("board", () => {
   it("marks lap tones and gap modifiers", () => {
     const { html } = boardRow(props({ last: { text: "1:23.000", tone: "session-best" }, gap: { text: "LEADER", leader: true } }));
     expect(html).toContain("board__value--session-best");
-    expect(html).toContain("board__cell--leader");
+    expect(html).toContain("board__gap--leader");
   });
 
   it("escapes driver names and tips", () => {

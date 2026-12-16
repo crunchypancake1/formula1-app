@@ -30,7 +30,7 @@ export function board({ id, headId, rowsId }: BoardIds): string {
 type Cell = "pos" | "driver" | "gap" | "best" | "last" | "pits" | "grid" | "tyre" | "status";
 
 function cell(name: Cell, content: string, options: { desktop?: boolean; modifiers?: readonly string[] } = {}): string {
-  const classes = ["board__cell", `board__cell--${name}`, ...(options.modifiers ?? []).map((m) => `board__cell--${m}`)];
+  const classes = [`board__${name}`, ...(options.modifiers ?? []).map((m) => `board__${name}--${m}`)];
   if (options.desktop) classes.push("board__desktop");
   return `<span class="${classes.join(" ")}">${content}</span>`;
 }
@@ -84,7 +84,7 @@ export interface BoardRowProps {
 
 function value({ text, tone }: BoardValue): string {
   const modifier = tone ? ` board__value--${tone}` : "";
-  return `<span class="board__value mono${modifier}">${escapeHtml(text)}</span>`;
+  return `<span class="mono${modifier}">${escapeHtml(text)}</span>`;
 }
 
 function driverCell(props: BoardRowProps): string {

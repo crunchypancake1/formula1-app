@@ -1,4 +1,4 @@
-.stat--end { text-align: right; }
+.stat { text-align: right; }
 .stat--start { text-align: left; }
 .stat__value { font-size: var(--fs-18); font-weight: 700; }
 .stat__label { font-size: var(--fs-12); color: var(--text-dim); }

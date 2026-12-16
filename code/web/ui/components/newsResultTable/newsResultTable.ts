@@ -15,7 +15,7 @@ export interface NewsResultTableProps {
 }
 
 function resultRow(row: NewsResultRow): string {
-  const num = (text: string) => `<td class="news-result__num">${escapeHtml(text)}</td>`;
+  const num = (text: string) => `<td class="news-result-table__num">${escapeHtml(text)}</td>`;
   return (
     `<tr>${num(row.position)}<td>${escapeHtml(row.driver)}<span class="muted"> ${escapeHtml(row.team)}</span></td>` +
     `${num(row.grid)}${num(row.time)}${num(row.bestLap)}${num(row.points)}</tr>`
@@ -24,7 +24,7 @@ function resultRow(row: NewsResultRow): string {
 
 export function newsResultTable({ rows }: NewsResultTableProps): string {
   return (
-    `<section class="news-result"><h2 class="news-result__heading">Result</h2><table class="news-result__table">` +
+    `<section class="news-result-table"><h2 class="news-result-table__heading">Result</h2><table class="news-result-table__table">` +
     `<thead><tr><th>Pos</th><th>Driver</th><th>Grid</th><th>Time / gap</th><th>Best lap</th><th>Pts</th></tr></thead>` +
     `<tbody>${rows.map(resultRow).join("")}</tbody></table></section>`
   );

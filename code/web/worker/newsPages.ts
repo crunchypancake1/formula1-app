@@ -1,5 +1,6 @@
 import { html, raw } from "hono/html";
 import { displayEnum, formatLapTime, formatRaceTime } from "../client/shared/format";
+import { THEME_COLOR } from "../ui/theme";
 import { renderMarkdown } from "./markdown";
 import type { ArticleDetail, ArticleListItem, ArticleResultRow } from "./queries/news";
 
@@ -11,7 +12,7 @@ function page(title: string, body: ReturnType<typeof html>) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0a0d">
+<meta name="theme-color" content="${THEME_COLOR}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>${title}</title>
 <link rel="stylesheet" href="/build/styles.css">

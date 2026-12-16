@@ -10,11 +10,16 @@ HTML strings, styled by one 357-line `client/styles.css`. Components exist only 
 
 - `tyreIconHtml`, `teamLogoHtml`, `trackStatusHtml` and `feedIconHtml` are real components, but they
   live in `client/shared/` and `client/dashboard/` next to unrelated helpers.
-- Patterns are re-typed inline. `class="panel"` is hand-written in 8 places, `class="muted"` in 9,
-  and views carry about 126 hard-coded class strings in total.
+- Patterns are re-typed inline. The `panel` class is hand-written on 13 elements (plus 5
+  `panel-head`), `class="muted"` in 9, and views carry about 180 hard-coded `class="..."` strings,
+  plus more set through `className` and `classList` in `boardRows.ts`, `keyed.ts`, `tip.ts` and
+  `map.ts`.
+- `escapeHtml` exists twice: `client/shared/format.ts` and a narrower private copy in
+  `worker/markdown.ts` that does not escape `'`.
 - Nothing tells an author, human or agent, which pieces are reusable, so new markup gets invented.
-- Colours leak outside the stylesheet: `#fff`, `#111`, `#3a3a46` and `#4b4b5a` appear in
-  `styles.css` rules, and flag SVGs in `icons.ts` carry raw hex.
+- Colours leak outside the custom properties: raw hex (`#fff`, `#111`, `#3a3a46`, `#4b4b5a`, ...)
+  and 18 `rgba()` values appear in `styles.css` rules, flag SVGs in `icons.ts` carry raw hex, and
+  `theme-color` is hard-coded as `#0a0a0d` in both `shell.ts` and `newsPages.ts`.
 
 The goal is a codebase where the obvious move is to compose existing components, and where
 bypassing them fails the build.
@@ -26,6 +31,8 @@ code/web/
   ui/
     tokens.css                  custom properties only
     base.css                    reset, body, typography, utility classes
+    escape.ts                   escapeHtml
+    theme.ts                    THEME_COLOR for <meta name="theme-color">
     components/
       panel/
         panel.ts                export function panel(props): string
@@ -34,20 +41,25 @@ code/web/
       tyre/ ...
       index.ts                  re-exports every component
   client/                       views only: dashboard/, me/, shared/ (non-UI helpers)
+    dashboard/map.css           view CSS for the track map and car dots (see Phase 2)
+    shared/tip.css              view CSS for the tooltip
   worker/                       shell.ts, newsPages.ts import from ../ui
 ```
 
 Decisions:
 
 - `ui/` sits at the `web/` root, not under `client/`, because `worker/newsPages.ts` renders HTML on
-  the server and must use the same components. `client/tsconfig.json` and `web/tsconfig.json` both
-  add `ui/**/*.ts` to `include`.
+  the server and must use the same components. `web/tsconfig.json` adds `ui/**/*.ts` and
+  `client/tsconfig.json` adds `../ui/**/*.ts` to `include`.
+- `ui/` is DOM-free: it is type-checked by `web/tsconfig.json`, whose `lib` has no `DOM`, so a
+  component that touches `document` fails `npm run typecheck`. Behaviour stays in `client/`.
 - Components stay plain functions returning an HTML string, exactly like `tyreIconHtml` today. No
   framework, no build change to how views render.
 - One folder per component. A component owns its markup, its CSS and its test. Nothing else may
   style its classes.
 - `escapeHtml` moves from `client/shared/format.ts` to `ui/escape.ts`, since every component
-  needs it.
+  needs it. `worker/markdown.ts` drops its private copy and imports it; the only change is that
+  `'` is now escaped too, which renders identically.
 
 ## Component conventions
 
@@ -60,6 +72,10 @@ Decisions:
 - Components compose other components by calling them, not by repeating their markup.
 - Dynamic values (team colours, widths) go through CSS custom properties set on the element
   (`style="--team: #..."`), consumed by the component's CSS. No other inline `style=`.
+- SVG colours use classes styled in the component's CSS (`.flag-icon__field { fill: var(--x) }`) or
+  `currentColor`; presentation attributes such as `fill="var(--x)"` do not resolve custom
+  properties.
+- Each component test includes a case asserting that a prop containing `<script>` is escaped.
 
 ## Phases
 
@@ -69,19 +85,23 @@ Each phase is its own PR and leaves the app visually unchanged.
 
 1. Create `ui/tokens.css` with the variables from `:root` today, plus the missing ones:
    `--border-strong` (#3a3a46), `--tip-bg`, `--map-sc`, `--map-red`, `--map-label`, `--pit-text`,
-   `--purple-text`, `--shadow-tip`, `--radius-xs/sm/md/pill`, `--team-*` for the 12 liveries.
+   `--purple-text`, `--shadow-tip`, `--radius-xs/sm/md/pill`, `--team-*` for the 12 liveries, and
+   a token for each `rgba()` tint (`--pit-bg`, `--purple-bg`, ...).
 2. Create `ui/base.css` from the reset, `body`, headings, links, `.mono`, `.muted`, `.hint`,
    reduced-motion rule and the page-layout classes (`.page`, `.layout`, `.side`).
 3. Move each component's rules out of `styles.css` as part of Phase 2; until then the remainder stays
    in `client/styles.css` so phase 1 can ship alone.
-4. Replace every raw hex in rules with a token. `#fff` and `#111` ink on badges and flags become
-   `--on-accent` and `--on-signal`.
-5. `build.mjs` concatenates `tokens.css`, `base.css`, `ui/components/**/*.css`, then the remainder,
-   into `public/build/styles.css`, in that fixed order. Output file name is unchanged so
-   `shell.ts` and `newsPages.ts` need no edit.
+4. Replace every raw hex and `rgba()` in rules with a token. `#fff` and `#111` ink on badges and
+   flags become `--on-accent` and `--on-signal`.
+5. Add `ui/theme.ts` exporting `THEME_COLOR`; `shell.ts` and `newsPages.ts` use it. A test asserts
+   it equals `--bg` in `tokens.css`, since a `<meta>` cannot read a custom property.
+6. `build.mjs` concatenates `tokens.css`, `base.css`, `ui/components/**/*.css` (paths sorted), the
+   view CSS files (`client/dashboard/map.css`, `client/shared/tip.css`), then the remainder, into
+   `public/build/styles.css`, in that fixed order. Output file name is unchanged so the
+   `<link>` in `shell.ts` and `newsPages.ts` needs no edit.
 
-Acceptance: build output renders identically (see Verification); `rg '#[0-9a-fA-F]{3,8}' ui client
---glob '*.css'` matches only `tokens.css`.
+Acceptance: build output renders identically (see Verification);
+`rg '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(' ui client --glob '*.css'` matches only `tokens.css`.
 
 ### Phase 2: component extraction
 
@@ -109,8 +129,13 @@ site, delete the old inline markup, add the test.
 | `newsCard`, `newsResultTable` | `newsPages.ts` | server-rendered |
 
 Left out on purpose: the track map (`client/dashboard/map.ts`), car dots and the tooltip. They are
-behaviour (positioning, polling), not reusable markup; they keep their own CSS under `client/` with
-the same token rule applied. Revisit after the library exists.
+behaviour (positioning, polling), not reusable markup. Their rules move out of `styles.css` into
+`client/dashboard/map.css` and `client/shared/tip.css`, the only view CSS files, with the same
+token rule applied. Revisit after the library exists.
+
+Moving rules changes their order in the bundle (tokens, base, components, view CSS, remainder).
+Where two rules of equal specificity overlap, the later one used to win by source order; check each
+moved rule for such a pair and resolve it in the component's own CSS rather than relying on order.
 
 Acceptance after each step: no view file contains the replaced markup; the matching CSS rules are
 gone from `client/styles.css`.
@@ -124,14 +149,19 @@ vitest project with the `node` environment and add it to the workspace `test` sc
 
 Checks:
 
-1. **No raw colours.** Any `#rgb[a]`, `rgb()`, `hsl()` outside `ui/tokens.css`, in `ui/**/*.css`,
-   `ui/**/*.ts`, `client/**` and `worker/newsPages.ts`, fails. Explicit allow-list for
-   `client/shared/teams.ts` (the livery table is data) with a size cap so it can't grow.
-2. **Class names resolve.** Collect every class selector defined across `base.css` and
-   `ui/components/**/*.css`; every `class="..."` token found in `client/**` and `worker/**` must be in
-   that set. Catches invented one-off classes.
+1. **No raw colours.** Any hex colour, `rgb[a]()` or `hsl[a]()` in `ui/**`, `client/**`,
+   `worker/shell.ts` or `worker/newsPages.ts` fails, except in `ui/tokens.css` and `ui/theme.ts`.
+   Explicit allow-list for `client/shared/teams.ts` (the livery table is data) with a size cap so it
+   can't grow.
+2. **Class names resolve.** Collect every class selector defined across `base.css`,
+   `ui/components/**/*.css` and the two view CSS files. Every static class token in `client/**`,
+   `ui/**` and `worker/newsPages.ts` must be in that set, whether it appears in `class="..."`, a
+   `className` assignment or property, or a `classList.add/remove/toggle` call. Catches invented
+   one-off classes. An interpolation inside a view's class attribute (`class="row ${x}"`) counts
+   towards the check 5 ratchet, since variants belong in component props.
 3. **Class ownership.** A component CSS file may only define selectors that start with its own
-   namespace; `base.css` may not define a component-namespaced class.
+   namespace; `base.css` may not define a component-namespaced class; a view CSS file may not define
+   a component-namespaced class.
 4. **No inline styles.** `style=` in views fails; in `ui/` it may only set custom properties
    (`style="--x: ..."`).
 5. **No markup in views.** Views may not contain an HTML tag literal other than the layout
@@ -140,23 +170,26 @@ Checks:
    `<=` a recorded ceiling and fails if it rises.
 6. **Every component is tested.** Each `ui/components/*/` folder must contain `*.test.ts`, and
    `ui/components/index.ts` must export it.
-7. **Escaping.** The component test template asserts that a prop containing `<script>` is escaped.
 
 ### Phase 4: finish
 
 - Delete `client/styles.css` once empty; point `build.mjs` at the final file list.
-- Update `shell.ts` and `newsPages.ts` `theme-color` to read from a single constant.
 - Delete the `client/shared/*Html` helpers that moved.
-- Remove the temporary ratchet ceiling for hex colours (should be zero).
+- Lower the check 5 ceiling to the agreed floor.
 
 ## Verification
 
 No visual-regression tooling is in scope, so protect against accidental change manually:
 
 1. Before Phase 1, capture screenshots with the pre-installed Playwright of: dashboard (live,
-   finished, qualifying), `/me`, `/news` list and article, at 1280px and 390px widths. Use fixtures
-   already in `test/fixtures.ts` through a small throwaway script; keep the images in the PR, not the
-   repo.
+   finished, qualifying), `/me`, `/news` list and article, at 1280px and 390px widths, through a
+   small throwaway script outside the repo. `test/fixtures.ts` holds database rows, not API
+   responses, so the script builds its own:
+   - Dashboard and `/me`: serve `public/` and the `renderShell` output from a static server, and
+     answer `/api/live`, `/api/positions` and `/api/me` with `page.route`, using payloads typed by
+     `shared/api.ts`. No database or Access needed.
+   - News: call the `newsPages.ts` render functions with sample rows and load the HTML.
+   Keep the images in the PR, not the repo.
 2. Repeat after each phase and compare by eye or with a pixel diff.
 3. `npm test --workspaces` and `npm run typecheck --workspaces` before each push (per the repo
    `CLAUDE.md`).
@@ -168,8 +201,8 @@ No visual-regression tooling is in scope, so protect against accidental change m
 - **Workers vitest pool and the guards.** See Phase 3; the fallback is a node project.
 - **Over-extraction.** A component needs at least two real call sites or a clearly reusable role
   (button, panel). Single-use markup stays in the view until a second use appears.
-- **Deploy.** The Worker's watch paths include `web/`; `ui/` is inside it, so a push redeploys. No
-  config change needed.
+- **Deploy.** The `formula1-web` watch paths include `code/web/*`; `ui/` is inside it, so a push
+  redeploys. No config change needed.
 
 ## Definition of done
 

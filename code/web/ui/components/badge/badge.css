@@ -1,0 +1,8 @@
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--radius-xs);
+  font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.06em; color: var(--on-accent);
+}
+.badge--live { background: var(--accent); }
+.badge__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--on-accent); animation: badge-pulse 1.4s infinite; }
+.badge--finished { background: var(--panel-alt); border: 1px solid var(--border); color: var(--text-dim); }
+@keyframes badge-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }

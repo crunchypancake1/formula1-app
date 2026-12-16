@@ -1,41 +1,17 @@
-import { html, raw } from "hono/html";
 import { displayEnum, formatLapTime, formatRaceTime } from "../client/shared/format";
-import { THEME_COLOR } from "../ui/theme";
+import { mutedText, newsArticle, newsCard, newsList, newsPage, newsResultTable, type NewsResultRow } from "../ui/components";
 import { renderMarkdown } from "./markdown";
 import type { ArticleDetail, ArticleListItem, ArticleResultRow } from "./queries/news";
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-function page(title: string, body: ReturnType<typeof html>) {
-  return html`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="${THEME_COLOR}">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>${title}</title>
-<link rel="stylesheet" href="/build/styles.css">
-</head>
-<body class="news">
-<nav class="news-nav"><a href="/">← Live</a><a href="/news">News</a></nav>
-${body}
-</body>
-</html>`;
+function kicker(article: Pick<ArticleListItem, "track_name" | "race_date">): string {
+  return `${article.track_name} · ${DATE.format(article.race_date)}`;
 }
 
-export function renderNewsIndex(articles: readonly ArticleListItem[]) {
-  const items = articles.map(
-    (a) => html`<li class="news-card">
-  <a href="/news/${a.slug}">
-    <div class="news-meta">${a.track_name} · ${DATE.format(a.race_date)}</div>
-    <h2>${a.headline}</h2>
-    <p>${a.standfirst ?? ""}</p>
-  </a>
-</li>`
-  );
-  const list = articles.length > 0 ? html`<ul class="news-list">${items}</ul>` : html`<p class="muted">No race reports yet.</p>`;
-  return page("Race reports", html`<main class="news-main"><h1 class="news-title">Race reports</h1>${list}</main>`);
+export function renderNewsIndex(articles: readonly ArticleListItem[]): string {
+  const cards = articles.map((a) => newsCard({ slug: a.slug, meta: kicker(a), headline: a.headline, standfirst: a.standfirst }));
+  return newsPage({ title: "Race reports", heading: "Race reports", body: newsList({ cards }) });
 }
 
 function resultTime(r: ArticleResultRow, leader: ArticleResultRow | undefined): string {
@@ -46,42 +22,26 @@ function resultTime(r: ArticleResultRow, leader: ArticleResultRow | undefined): 
   return "—";
 }
 
-function resultsTable(rows: readonly ArticleResultRow[]) {
+function resultRows(rows: readonly ArticleResultRow[]): NewsResultRow[] {
   const leader = rows[0];
-  const body = rows.map(
-    (r) => html`<tr>
-  <td class="num">${r.position}</td>
-  <td>${r.driver_name}<span class="muted"> ${r.team_name}</span></td>
-  <td class="num">${r.grid_position === 0 ? "—" : r.grid_position}</td>
-  <td class="num">${resultTime(r, leader)}</td>
-  <td class="num">${formatLapTime(r.best_lap_time_ms)}</td>
-  <td class="num">${r.game_points ?? "—"}</td>
-</tr>`
-  );
-  return html`<section class="news-result">
-  <h2>Result</h2>
-  <table>
-    <thead><tr><th>Pos</th><th>Driver</th><th>Grid</th><th>Time / gap</th><th>Best lap</th><th>Pts</th></tr></thead>
-    <tbody>${body}</tbody>
-  </table>
-</section>`;
+  return rows.map((r) => ({
+    position: String(r.position),
+    driver: r.driver_name,
+    team: r.team_name,
+    grid: r.grid_position === 0 ? "—" : String(r.grid_position),
+    time: resultTime(r, leader),
+    bestLap: formatLapTime(r.best_lap_time_ms),
+    points: String(r.game_points ?? "—"),
+  }));
 }
 
-export function renderArticle(article: ArticleDetail, results: readonly ArticleResultRow[]) {
-  return page(
-    article.headline,
-    html`<main class="news-main">
-<article class="news-article">
-  <div class="news-meta">${article.track_name} · ${DATE.format(article.race_date)}</div>
-  <h1>${article.headline}</h1>
-  <p class="news-standfirst">${article.standfirst ?? ""}</p>
-  <div class="news-body">${raw(renderMarkdown(article.body_md))}</div>
-</article>
-${results.length > 0 ? resultsTable(results) : ""}
-</main>`
-  );
+export function renderArticle(article: ArticleDetail, results: readonly ArticleResultRow[]): string {
+  const body =
+    newsArticle({ meta: kicker(article), headline: article.headline, standfirst: article.standfirst, bodyHtml: renderMarkdown(article.body_md) }) +
+    (results.length > 0 ? newsResultTable({ rows: resultRows(results) }) : "");
+  return newsPage({ title: article.headline, body });
 }
 
-export function renderNotFound() {
-  return page("Not found", html`<main class="news-main"><h1 class="news-title">Not found</h1><p class="muted">There is no such race report.</p></main>`);
+export function renderNotFound(): string {
+  return newsPage({ title: "Not found", heading: "Not found", body: mutedText({ text: "There is no such race report." }) });
 }

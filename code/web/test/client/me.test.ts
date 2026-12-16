@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { gapTrend, penaltySummary, pushHistory, retiredMessage, wearColor } from "../../client/me/view";
+import { gapTrend, penaltySummary, pushHistory, retiredMessage } from "../../client/me/view";
 
 describe("gapTrend", () => {
   it("reads closing, opening and steady from the history", () => {
@@ -31,11 +31,5 @@ describe("summaries", () => {
     expect(penaltySummary({ total_warnings: 2, penalties_seconds: 5 })).toBe("2 warnings · +5s");
     expect(penaltySummary({ total_warnings: 1, penalties_seconds: 0 })).toBe("1 warning");
     expect(penaltySummary({ total_warnings: 0, penalties_seconds: 0 })).toBeNull();
-  });
-
-  it("runs the wear colour from green through red and greys out an unknown wear", () => {
-    expect(wearColor(0)).toBe("hsl(130 65% 38%)");
-    expect(wearColor(100)).toBe("hsl(0 65% 38%)");
-    expect(wearColor(null)).toBe("#3a3a46");
   });
 });

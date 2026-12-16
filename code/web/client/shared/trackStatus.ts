@@ -1,7 +1,8 @@
 import type { TimelineInfo } from "../../shared/api";
 import type { FeedItem } from "../../shared/feed";
+import type { TrackStatusKind } from "../../ui/components";
 
-export type TrackStatusKind = "green" | "yellow" | "sc" | "vsc" | "red";
+export type { TrackStatusKind };
 
 export interface TrackStatus {
   kind: TrackStatusKind;

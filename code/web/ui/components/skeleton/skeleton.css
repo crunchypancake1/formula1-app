@@ -1,0 +1,7 @@
+.skeleton__header { height: 72px; }
+.skeleton__row {
+  height: 40px; margin-bottom: 2px; border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--panel-alt), var(--panel-shine), var(--panel-alt)); background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s infinite;
+}
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }

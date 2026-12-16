@@ -1,6 +1,6 @@
 import type { LiveResponse, PositionsResponse, TrackInfo } from "../../shared/api";
 import type { BoardRow } from "../../shared/board";
-import { contrastColor, teamBase, teamColor, TEAM_COLORS } from "../shared/teams";
+import { contrastColor, teamColor } from "../../ui/teams";
 import type { TrackStatus } from "../shared/trackStatus";
 
 const TRACK_SLUGS: Record<string, string> = {
@@ -174,7 +174,7 @@ export class TrackMap {
   }
 
   private recomputeScale(): void {
-    const svg = this.container.querySelector<SVGSVGElement>("svg.layout");
+    const svg = this.container.querySelector<SVGSVGElement>("svg.track-map-svg");
     if (!svg) {
       this.scale = null;
       return;
@@ -188,14 +188,14 @@ export class TrackMap {
   private async ensureMap(track: TrackInfo | null | undefined): Promise<void> {
     const slug = track ? TRACK_SLUGS[track.name] : undefined;
     if (!slug) return this.showNoMap();
-    if (this.slug === slug && this.container.querySelector("svg.layout")) return;
+    if (this.slug === slug && this.container.querySelector("svg.track-map-svg")) return;
 
     const text = await this.loadSvg(slug);
     if (!text) return this.showNoMap();
 
     // An inline SVG's <style> is document-global; its rules live in styles.css under .track-map-wrap.
-    this.container.innerHTML = text.replace(/<style>[\s\S]*?<\/style>/, "").replace("<svg ", '<svg class="layout" ');
-    const svg = this.container.querySelector<SVGSVGElement>("svg.layout")!;
+    this.container.innerHTML = text.replace(/<style>[\s\S]*?<\/style>/, "").replace("<svg ", '<svg class="track-map-svg" ');
+    const svg = this.container.querySelector<SVGSVGElement>("svg.track-map-svg")!;
     const paths = Array.from(svg.querySelectorAll<SVGPathElement>("path.zone"));
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -345,7 +345,7 @@ export class TrackMap {
         this.dots.set(uid, el);
       }
       el.style.background = teamColor(meta.team_name);
-      el.style.color = contrastColor(TEAM_COLORS[teamBase(meta.team_name)] ?? "#7a7a86");
+      el.style.color = contrastColor(teamColor(meta.team_name));
       el.style.opacity = st.pit ? "0.5" : "1";
       el.style.zIndex = uid === this.youId ? "4" : uid === this.leaderId ? "3" : "2";
       el.classList.toggle("you", uid === this.youId);

@@ -1,0 +1,7 @@
+.empty-state {
+  display: grid; place-content: center; justify-items: center;
+  min-height: 100vh; text-align: center; padding: var(--s6); gap: var(--s2); color: var(--text-dim);
+}
+.empty-state__icon { width: 56px; height: 56px; }
+.empty-state__heading { color: var(--text); font-size: var(--fs-18); }
+.empty-state__message { max-width: 32rem; margin: 0; }

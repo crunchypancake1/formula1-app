@@ -54,12 +54,6 @@ export function displayEnum(value: string | null | undefined): string {
     .join(" ");
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-
-export function escapeHtml(s: unknown): string {
-  return String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
-}
-
 /** `+1 LAP` / `+3 LAPS`. */
 export function formatLapsDown(n: number): string {
   return `+${n} LAP${n === 1 ? "" : "S"}`;

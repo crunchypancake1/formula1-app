@@ -9,8 +9,8 @@ import {
   formatRaceTime,
   segmentLabel,
 } from "../../client/shared/format";
-import { contrastRatio, PANEL_BG, teamBase, TEAM_COLORS, teamTextColor, textSafe } from "../../client/shared/teams";
-import { groupTyreSets, tyreLetter, tyreTip } from "../../client/shared/tyres";
+import { contrastRatio, PANEL_BG, teamBase, TEAM_COLORS, teamTextColor, textSafe } from "../../ui/teams";
+import { groupTyreSets, tyreTip } from "../../client/shared/tyres";
 import { trackStatus } from "../../client/shared/trackStatus";
 import type { FeedItem } from "../../shared/feed";
 
@@ -104,7 +104,6 @@ describe("groupTyreSets", () => {
   it("describes a tyre for the tip", () => {
     expect(tyreTip("MEDIUM", 10, 1)).toBe("Medium · 10 laps · 1 stop");
     expect(tyreTip("SOFT", 1, 0)).toBe("Soft · 1 lap · 0 stops");
-    expect(tyreLetter("INTER")).toBe("I");
   });
 });
 

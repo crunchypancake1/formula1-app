@@ -1,0 +1,2 @@
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s3); }
+.panel-head__title { font-size: var(--fs-13); font-weight: 600; color: var(--text-dim); }

@@ -33,7 +33,6 @@ const stylesheets = [
   ...cssFiles("ui/components"),
   "client/dashboard/map.css",
   "client/shared/tip.css",
-  "client/styles.css",
 ];
 
 writeFileSync(`${out}/styles.css`, stylesheets.map((file) => readFileSync(file, "utf8")).join("\n"));

@@ -1,0 +1,2 @@
+.team-bar { flex: none; width: 4px; height: 1.5rem; border-radius: 2px; background: var(--team); }
+.team-bar--lg { width: 5px; height: 2.2rem; }

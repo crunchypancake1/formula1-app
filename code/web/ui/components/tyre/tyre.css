@@ -1,0 +1,10 @@
+.tyre {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem;
+  border-radius: 50%; border: 2px solid currentColor; font-size: 0.62rem; font-weight: 800;
+}
+.tyre--soft { color: var(--tyre-soft); }
+.tyre--medium { color: var(--tyre-medium); }
+.tyre--hard { color: var(--tyre-hard); }
+.tyre--inter { color: var(--tyre-inter); }
+.tyre--wet { color: var(--tyre-wet); }
+.tyre--unknown { color: var(--tyre-unknown); }

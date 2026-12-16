@@ -95,10 +95,3 @@ export function textSafe(hex: string, bg: string = PANEL_BG, minRatio = 4.5): st
 export function teamTextColor(teamName: string | null | undefined): string {
   return textSafe(teamColor(teamName));
 }
-
-/** An unknown team (a game patch adding one before its logo ships) renders no image rather than a broken one. */
-export function teamLogoHtml(teamName: string | null | undefined): string {
-  const slug = teamSlug(teamName);
-  if (!slug) return "";
-  return `<img class="team-logo" src="/images/team-logos/${slug}.png" loading="lazy" alt="" onerror="this.style.display='none'">`;
-}

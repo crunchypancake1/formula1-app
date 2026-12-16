@@ -1,0 +1,9 @@
+.news-result {
+  margin-top: var(--s6); padding: var(--s4); background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow-x: auto;
+}
+.news-result__heading { margin: 0 0 var(--s3); }
+.news-result__table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+.news-result__table th { text-align: left; color: var(--text-dim); font-weight: 600; padding: var(--s1) var(--s2); }
+.news-result__table td { padding: var(--s1) var(--s2); border-top: 1px solid var(--border); }
+.news-result__num { font-variant-numeric: tabular-nums; white-space: nowrap; }

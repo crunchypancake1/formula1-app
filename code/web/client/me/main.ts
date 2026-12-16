@@ -1,43 +1,60 @@
 import type { MeResponse } from "../../shared/api";
 import type { BoardRow } from "../../shared/board";
-import { escapeHtml, formatClock, formatGap, formatLapTime } from "../shared/format";
+import {
+  backLink,
+  banner,
+  battle,
+  battleRow,
+  button,
+  buttonLink,
+  emptyState,
+  identity,
+  mutedText,
+  note,
+  panel,
+  stat,
+  statGrid,
+  tyre,
+  tyreButton,
+  tyreCompound,
+  tyreRow,
+  tyreWear,
+} from "../../ui/components";
+import { formatClock, formatGap, formatLapTime } from "../shared/format";
 import { ClockAnchor, startPolling } from "../shared/poll";
-import { teamColor, teamLogoHtml, teamTextColor } from "../shared/teams";
-import { groupTyreSets, tyreIconHtml, tyreTip } from "../shared/tyres";
+import { groupTyreSets, tyreTip } from "../shared/tyres";
 import { initTips, syncTip } from "../shared/tip";
 import { reconcile, type KeyedItem } from "../shared/keyed";
-import { eliminatedMessage, gapTrend, penaltySummary, pushHistory, retiredDetail, retiredMessage, TREND_GLYPH, wearColor } from "./view";
+import { eliminatedMessage, gapTrend, penaltySummary, pushHistory, retiredDetail, retiredMessage, TREND_GLYPH } from "./view";
 
 const app = document.getElementById("app")!;
 const clock = new ClockAnchor();
 const history = new Map<number, number[]>();
 let last: MeResponse | null = null;
 
-function gate(title: string, body: string, extra = ""): string {
-  return `<div class="empty"><h1>${title}</h1><p>${body}</p>${extra}<a class="link" href="/">Back to dashboard</a></div>`;
+function gate(heading: string, message: string, actions: string[] = []): string {
+  return emptyState({ heading, message, actions: [...actions, buttonLink({ href: "/", label: "Back to dashboard", variant: "plain" })] });
 }
 
 function identityHtml(d: MeResponse): string {
   const me = d.me!;
   const stats: string[] = [];
   if (d.kind === "race" && d.totalLaps) {
-    stats.push(stat(`${me.current_lap_num ?? "—"} / ${d.totalLaps}`, "Lap"));
+    stats.push(stat({ value: `${me.current_lap_num ?? "—"} / ${d.totalLaps}`, label: "Lap" }));
   } else if (d.timeline?.session_time_left != null) {
-    stats.push(`<div class="stat"><div class="value mono" data-clock>—</div><div class="label">Time left</div></div>`);
+    stats.push(stat({ value: "—", label: "Time left", clock: true }));
   }
   const penalties = penaltySummary(me);
-  if (penalties) stats.push(stat(penalties, "Stewards"));
-  return (
-    `<div class="panel identity">` +
-    `<div class="identity-left"><span class="team-bar" style="background:${teamColor(me.team_name)}"></span>${teamLogoHtml(me.team_name)}` +
-    `<div><div class="identity-name"><span class="mono">${me.position != null ? `P${me.position}` : "—"}</span> · ${escapeHtml(me.driver_name)}</div>` +
-    `<div class="identity-sub">#${me.race_number} · ${escapeHtml(me.team_display_name)}${d.meState === "pit" ? ' · <span class="status pit">IN THE PITS</span>' : ""}</div></div></div>` +
-    `<div class="identity-stats">${stats.join("")}</div></div>`
-  );
-}
-
-function stat(value: string, label: string): string {
-  return `<div class="stat"><div class="value mono">${escapeHtml(value)}</div><div class="label">${label}</div></div>`;
+  if (penalties) stats.push(stat({ value: penalties, label: "Stewards" }));
+  return identity({
+    team: me.team_name,
+    driver: me.driver_name,
+    position: me.position != null ? `P${me.position}` : "—",
+    raceNumber: me.race_number,
+    teamName: me.team_display_name,
+    inPits: d.meState === "pit",
+    stats,
+  });
 }
 
 function trackGap(id: number, ms: number | null): string {
@@ -46,66 +63,83 @@ function trackGap(id: number, ms: number | null): string {
   return TREND_GLYPH[gapTrend(h)];
 }
 
-function battleRow(row: BoardRow | null, gapMs: number | null, kind: "ahead" | "behind", you: boolean): string {
+function tyreOf(row: BoardRow): string {
+  if (row.visual_tyre_compound == null) return "";
+  return tyreButton({
+    compound: tyreCompound(row.visual_tyre_compound),
+    tip: tyreTip(row.visual_tyre_compound, row.tyres_age_laps, row.num_pit_stops),
+  });
+}
+
+function rivalRow(row: BoardRow | null, gapMs: number | null): string {
   if (!row) return "";
-  const close = !you && gapMs != null && gapMs > 0 && gapMs < 1000;
-  const tyre =
-    row.visual_tyre_compound != null
-      ? `<button type="button" class="tyre-btn" data-tip="${escapeHtml(tyreTip(row.visual_tyre_compound, row.tyres_age_laps, row.num_pit_stops))}">${tyreIconHtml(row.visual_tyre_compound)}</button>`
-      : "";
-  const trend = you ? "" : trackGap(row.user_id, gapMs);
-  return (
-    `<div class="battle-row ${kind}${close ? " close" : ""}"><span class="team-bar" style="background:${teamColor(row.team_name)}"></span>` +
-    `<span class="battle-name" style="color:${teamTextColor(row.team_name)}">${escapeHtml(row.driver_name)}</span>${tyre}` +
-    `<span class="battle-gap mono${close ? " close" : ""}">${you ? "" : formatGap(gapMs)} <span class="trend">${trend}</span></span></div>`
-  );
+  return battleRow({
+    team: row.team_name,
+    driver: row.driver_name,
+    tyre: tyreOf(row),
+    gap: formatGap(gapMs),
+    trend: trackGap(row.user_id, gapMs),
+    close: gapMs != null && gapMs > 0 && gapMs < 1000,
+  });
 }
 
 function battleHtml(d: MeResponse): string {
   const me = d.me!;
-  const youTyre =
-    me.visual_tyre_compound != null
-      ? `<button type="button" class="tyre-btn" data-tip="${escapeHtml(tyreTip(me.visual_tyre_compound, me.tyres_age_laps, me.num_pit_stops))}">${tyreIconHtml(me.visual_tyre_compound)}</button>`
-      : "";
-  const boost = me.overtake_active ? '<span class="status overtake">BOOST</span>' : "";
-  const rows =
-    battleRow(d.ahead ?? null, me.gap_ahead_ms, "ahead", false) +
-    `<div class="battle-row you"><span class="team-bar" style="background:${teamColor(me.team_name)}"></span><span class="battle-name">${escapeHtml(me.driver_name)} <span class="muted">(you)</span></span>${youTyre}${boost}</div>` +
-    battleRow(d.behind ?? null, d.behind?.gap_ahead_ms ?? null, "behind", false);
-  return `<section class="panel"><h2>Battle</h2><div class="battle">${rows}</div></section>`;
+  const rows = [
+    rivalRow(d.ahead ?? null, me.gap_ahead_ms),
+    battleRow({ team: me.team_name, driver: me.driver_name, you: true, tyre: tyreOf(me), boost: !!me.overtake_active }),
+    rivalRow(d.behind ?? null, d.behind?.gap_ahead_ms ?? null),
+  ];
+  return panel({ title: "Battle", body: battle({ rows }) });
 }
 
 function withheld(title: string, what: string): string {
-  return `<section class="panel"><h2>${title}</h2><div class="muted">Your Telemetry is set to Restricted, so the game doesn’t share ${what}.<span class="hint">Switch it to Public in the game’s telemetry settings to turn this panel on.</span></div></section>`;
+  return panel({
+    title,
+    body: mutedText({
+      tag: "div",
+      text: `Your Telemetry is set to Restricted, so the game doesn’t share ${what}.`,
+      hint: "Switch it to Public in the game’s telemetry settings to turn this panel on.",
+    }),
+  });
+}
+
+function waiting(title: string): string {
+  return panel({ title, body: mutedText({ tag: "div", text: "Waiting for data…" }) });
 }
 
 function tyreSetsHtml(d: MeResponse): string {
   if (!d.telemetryPublic) return withheld("Tyre sets", "tyre-set data");
   const sets = d.tyreSets ?? [];
-  if (!sets.length) return `<section class="panel"><h2>Tyre sets</h2><div class="muted">Waiting for data…</div></section>`;
+  if (!sets.length) return waiting("Tyre sets");
 
   const snapshotLap = sets[0].lap_number;
   const stale = d.currentLap != null && d.currentLap - snapshotLap > 1;
   const rows = groupTyreSets(sets)
-    .map((g) => {
-      const wear = g.fitted || g.wear > 0 ? `${g.wear}%` : "new";
-      const count = g.count > 1 ? `<span class="count">×${g.count}</span>` : "";
-      return (
-        `<div class="tyre-row${g.fitted ? " fitted" : ""}"><span>${tyreIconHtml(g.visual_compound)}${count}</span>` +
-        `<span class="mono wear">${wear}</span><span class="mono">${g.life_span} laps left</span><span class="fit">${g.fitted ? "Fitted" : ""}</span></div>`
-      );
-    })
+    .map((g) =>
+      tyreRow({
+        tyre: tyre({ compound: tyreCompound(g.visual_compound) }),
+        count: g.count,
+        wear: g.fitted || g.wear > 0 ? `${g.wear}%` : "new",
+        remaining: `${g.life_span} laps left`,
+        fitted: g.fitted,
+      })
+    )
     .join("");
-  return `<section class="panel"><div class="panel-head"><h2>Tyre sets</h2><span class="note${stale ? " dim" : ""}">updated lap ${snapshotLap}</span></div>${rows}</section>`;
+  return panel({ title: "Tyre sets", aside: note({ text: `updated lap ${snapshotLap}`, dim: stale }), body: rows });
 }
 
 function tyresNowHtml(d: MeResponse): string {
   if (!d.telemetryPublic) return withheld("Tyres now", "wear data");
   const w = d.damage;
-  if (!w) return `<section class="panel"><h2>Tyres now</h2><div class="muted">Waiting for data…</div></section>`;
-  const corner = (label: string, v: number | null) =>
-    `<div class="corner" style="background:${wearColor(v)}"><span class="label">${label}</span><span class="mono">${v != null ? `${v.toFixed(1)}%` : "—"}</span></div>`;
-  return `<section class="panel"><h2>Tyres now</h2><div class="car-diagram">${corner("FL", w.tyres_wear_fl)}${corner("FR", w.tyres_wear_fr)}${corner("RL", w.tyres_wear_rl)}${corner("RR", w.tyres_wear_rr)}</div></section>`;
+  if (!w) return waiting("Tyres now");
+  const corners = [
+    { label: "FL", wear: w.tyres_wear_fl },
+    { label: "FR", wear: w.tyres_wear_fr },
+    { label: "RL", wear: w.tyres_wear_rl },
+    { label: "RR", wear: w.tyres_wear_rr },
+  ];
+  return panel({ title: "Tyres now", body: tyreWear({ corners }) });
 }
 
 function resultHtml(d: MeResponse, heading: string): string {
@@ -113,34 +147,35 @@ function resultHtml(d: MeResponse, heading: string): string {
   const r = d.result;
   const position = r?.position ?? me.position;
   const grid = r?.grid_position ?? me.grid_position;
+  const cell = (value: string, label: string) => stat({ value, label, align: "start" });
   const items: string[] = [];
-  items.push(stat(position != null ? `P${position}` : "—", "Result"));
-  if (d.kind === "race" && grid) items.push(stat(`P${grid} → ${position != null ? `P${position}` : "—"}`, "Grid → finish"));
-  items.push(stat(formatLapTime(r?.best_lap_time_ms ?? me.best_lap_time_ms), "Best lap"));
-  if (d.kind === "race") items.push(stat(String(r?.num_pit_stops ?? me.num_pit_stops ?? "—"), "Pit stops"));
+  items.push(cell(position != null ? `P${position}` : "—", "Result"));
+  if (d.kind === "race" && grid) items.push(cell(`P${grid} → ${position != null ? `P${position}` : "—"}`, "Grid → finish"));
+  items.push(cell(formatLapTime(r?.best_lap_time_ms ?? me.best_lap_time_ms), "Best lap"));
+  if (d.kind === "race") items.push(cell(String(r?.num_pit_stops ?? me.num_pit_stops ?? "—"), "Pit stops"));
   const pen = r?.penalties_seconds ?? me.penalties_seconds;
-  if (pen) items.push(stat(`+${pen}s`, "Penalties"));
-  const provisional = d.resultSource === "provisional" || d.resultSource === "derived" ? '<span class="note">Provisional</span>' : "";
-  return `<section class="panel result"><div class="panel-head"><h2>${heading}</h2>${provisional}</div><div class="result-grid">${items.join("")}</div></section>`;
+  if (pen) items.push(cell(`+${pen}s`, "Penalties"));
+  const provisional = d.resultSource === "provisional" || d.resultSource === "derived" ? note({ text: "Provisional" }) : "";
+  return panel({ title: heading, aside: provisional, body: statGrid({ stats: items }) });
 }
 
 function gateHtml(d: MeResponse): string | null {
   if (d.state === "none" || d.error) {
     return gate(
       d.error ? "Can’t reach the live feed" : "No session right now",
-      d.error ? escapeHtml(d.error) : "Your race shows up here as soon as a session you’re in starts.",
-      d.error ? '<button type="button" class="retry" data-retry>Try again</button>' : ""
+      d.error ?? "Your race shows up here as soon as a session you’re in starts.",
+      d.error ? [button({ label: "Try again", data: { retry: "" } })] : []
     );
   }
   if (!d.resolved) {
     return gate("Not sure which car is yours", "We couldn’t confidently match your Discord account to a driver in this session.");
   }
   if (d.meState === "eliminated") {
-    return gate(escapeHtml(eliminatedMessage(d.eliminated)), "You’re not running in this segment. The board shows who is still on track.");
+    return gate(eliminatedMessage(d.eliminated), "You’re not running in this segment. The board shows who is still on track.");
   }
   if (!d.me || d.meState === "waiting") {
     return gate(
-      `Waiting for ${escapeHtml(d.driverName ?? "your car")}`,
+      `Waiting for ${d.driverName ?? "your car"}`,
       "Your car shows up here once it is out on track — after lights out in a race."
     );
   }
@@ -149,35 +184,41 @@ function gateHtml(d: MeResponse): string | null {
 
 /** Each panel is its own keyed node, so a poll only rewrites panels whose markup changed. */
 function panels(d: MeResponse): KeyedItem[] {
-  const back = { key: "back", html: '<a class="back-link" href="/">← Dashboard</a>' };
-  const panel = (key: string, html: string): KeyedItem => ({ key, html });
+  const back = { key: "back", html: backLink({ href: "/", label: "Dashboard" }) };
+  const item = (key: string, html: string): KeyedItem => ({ key, html });
 
   switch (d.meState) {
     case "retired":
       return [
         back,
-        panel("identity", identityHtml(d)),
-        panel(
+        item("identity", identityHtml(d)),
+        item(
           "banner",
-          `<section class="panel banner"><h2>${escapeHtml(retiredMessage(d.me!))}</h2><p class="muted">${retiredDetail(d.kind, d.result?.position)}</p><a class="cta" href="/">Follow the race →</a></section>`
+          panel({
+            body: banner({
+              heading: retiredMessage(d.me!),
+              message: retiredDetail(d.kind, d.result?.position),
+              action: buttonLink({ href: "/", label: "Follow the race →" }),
+            }),
+          })
         ),
       ];
     case "finished":
-      return [back, panel("identity", identityHtml(d)), panel("result", resultHtml(d, "You took the flag"))];
+      return [back, item("identity", identityHtml(d)), item("result", resultHtml(d, "You took the flag"))];
     case "ended":
       return [
         back,
-        panel("identity", identityHtml(d)),
-        panel("result", resultHtml(d, "Result")),
-        panel("cta", '<a class="cta" href="/">See the full classification →</a>'),
+        item("identity", identityHtml(d)),
+        item("result", resultHtml(d, "Result")),
+        item("cta", buttonLink({ href: "/", label: "See the full classification →" })),
       ];
     default:
       return [
         back,
-        panel("identity", identityHtml(d)),
-        panel("battle", battleHtml(d)),
-        panel("tyresets", tyreSetsHtml(d)),
-        panel("tyresnow", tyresNowHtml(d)),
+        item("identity", identityHtml(d)),
+        item("battle", battleHtml(d)),
+        item("tyresets", tyreSetsHtml(d)),
+        item("tyresnow", tyresNowHtml(d)),
       ];
   }
 }
@@ -191,10 +232,10 @@ function render(d: MeResponse): void {
   }
 
   clock.set(d.timeline?.session_time_left, d.timeline?.game_paused);
-  let view = app.querySelector<HTMLElement>(".view");
+  let view = app.querySelector<HTMLElement>(".page--narrow");
   if (!view) {
-    app.innerHTML = '<div class="view"></div>';
-    view = app.querySelector<HTMLElement>(".view")!;
+    app.innerHTML = '<div class="page page--narrow"></div>';
+    view = app.querySelector<HTMLElement>(".page--narrow")!;
   }
   reconcile(view, panels(d));
   syncTip();

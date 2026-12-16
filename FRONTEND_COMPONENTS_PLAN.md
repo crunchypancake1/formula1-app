@@ -199,8 +199,10 @@ No visual-regression tooling is in scope, so protect against accidental change m
 - **Class rename churn.** Moving to namespaced class names (`.tyre--soft`) touches every call site
   and any test asserting on classes. Mitigation: do it per component inside its own commit.
 - **Workers vitest pool and the guards.** See Phase 3; the fallback is a node project.
-- **Over-extraction.** A component needs at least two real call sites or a clearly reusable role
-  (button, panel). Single-use markup stays in the view until a second use appears.
+- **Single-use components.** Markup becomes a component even with one call site (`battleRow`,
+  `tyreRow`, `newsCard`, `newsResultTable`). Waiting for a second use would mean extracting under
+  pressure later and would keep markup in views, against check 5. The cost is a thin component that
+  may never be reused; keep such components narrow rather than adding speculative props.
 - **Deploy.** The `formula1-web` watch paths include `code/web/*`; `ui/` is inside it, so a push
   redeploys. No config change needed.
 

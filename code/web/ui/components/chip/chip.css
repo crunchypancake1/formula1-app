@@ -1,0 +1,11 @@
+.chip {
+  display: inline-block; padding: 1px 6px; border-radius: var(--radius-xs); font-size: 0.6875rem; font-weight: 700;
+  letter-spacing: 0.04em; white-space: nowrap;
+}
+.chip--grey { background: var(--tint-grey); color: var(--text-dim); }
+.chip--blue { background: var(--tint-blue); color: var(--blue-text); }
+.chip--amber { background: var(--tint-amber); color: var(--amber); }
+.chip--red { background: var(--tint-red); color: var(--red); }
+.chip--green { background: var(--tint-green); color: var(--green); }
+.chip--purple { background: var(--tint-purple); color: var(--purple-text); }
+.chip--yellow { background: var(--tint-yellow); color: var(--yellow); }

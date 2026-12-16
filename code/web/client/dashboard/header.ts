@@ -1,6 +1,7 @@
 import type { LiveResponse } from "../../shared/api";
-import { escapeHtml, displayEnum } from "../shared/format";
-import { trackStatus, type TrackStatus } from "../shared/trackStatus";
+import { sessionHeader, stickyBar, trackStatus, type SessionHeaderProps, type StickyBarProps } from "../../ui/components";
+import { displayEnum } from "../shared/format";
+import { trackStatus as computeTrackStatus, type TrackStatus } from "../shared/trackStatus";
 import { heroFor } from "./boardView";
 
 const WEATHER_ICON: Record<string, string> = {
@@ -20,40 +21,30 @@ export function headerHtml(data: LiveResponse): string {
   const hero = heroFor(data.kind!, s, tl, data.currentLap ?? null, data.cutoff ?? null);
 
   const trackLabel = t ? `${t.display_name} — ${t.country}` : displayEnum(String(s.track_id));
-  const badge = ended
-    ? `<span class="badge finished">FINISHED</span>`
-    : `<span class="badge live"><span class="dot"></span>LIVE</span>`;
-  const big = ended
-    ? ""
-    : hero.value !== null
-      ? `<div class="hero"><div class="hero-value mono">${escapeHtml(hero.value)}</div><div class="hero-label">${hero.label}</div></div>`
-      : tl && tl.session_time_left != null
-        ? `<div class="hero"><div class="hero-value mono" data-clock>—</div><div class="hero-label">${hero.label}${hero.sub ? ` · ${escapeHtml(hero.sub)}` : ""}</div></div>`
-        : "";
+  let readout: SessionHeaderProps["readout"] = null;
+  if (!ended && hero.value !== null) readout = { value: hero.value, label: hero.label };
+  else if (!ended && tl && tl.session_time_left != null) {
+    readout = { value: "—", label: hero.sub ? `${hero.label} · ${hero.sub}` : hero.label, clock: true };
+  }
   const weather = tl
-    ? `<div class="weather">${WEATHER_ICON[tl.weather_state] ?? ""} ${displayEnum(tl.weather_state)} · Track ${tl.weather_track_temp}° · Air ${tl.weather_air_temp}°</div>`
-    : "";
-  const you = (data.you ? `<a class="your-race" href="/me">Your race →</a>` : "") + `<a class="your-race" href="/news">News</a>`;
+    ? `${WEATHER_ICON[tl.weather_state] ?? ""} ${displayEnum(tl.weather_state)} · Track ${tl.weather_track_temp}° · Air ${tl.weather_air_temp}°`
+    : null;
 
-  return (
-    `<div class="header-main">${badge}<div><h1>${escapeHtml(displayEnum(s.session_type))}</h1>` +
-    `<div class="track-line">${escapeHtml(trackLabel)}</div></div></div>` +
-    `<div class="header-side">${big}${you}</div>${weather}`
-  );
+  return sessionHeader({ ended, title: displayEnum(s.session_type), track: trackLabel, readout, weather, yourRace: !!data.you });
 }
 
 export function trackStatusHtml(status: TrackStatus): string {
-  return `<div class="trackstatus ${status.kind}" role="status">${status.label}</div>`;
+  return trackStatus(status);
 }
 
 export function statusFor(data: LiveResponse): TrackStatus {
-  return trackStatus(data.timeline, data.feed);
+  return computeTrackStatus(data.timeline, data.feed);
 }
 
 /** The compact bar that sticks to the top once the header has scrolled away. */
 export function stickyHtml(data: LiveResponse, status: TrackStatus): string {
   const hero = heroFor(data.kind!, data.session!, data.timeline, data.currentLap ?? null, data.cutoff ?? null);
-  const stat = hero.value !== null ? `<span class="mono">LAP ${escapeHtml(hero.value)}</span>` : `<span class="mono" data-clock>—</span>`;
-  const you = data.you ? `<a class="your-race" href="/me">Your race →</a>` : "";
-  return `<span class="sticky-dot ${status.kind}"></span><span class="sticky-label">${status.label}</span>${data.state === "ended" ? "" : stat}${you}`;
+  let readout: StickyBarProps["readout"] = null;
+  if (data.state !== "ended") readout = hero.value !== null ? { text: `LAP ${hero.value}` } : { text: "—", clock: true };
+  return stickyBar({ kind: status.kind, label: status.label, readout, yourRace: !!data.you });
 }

@@ -1,0 +1,4 @@
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--s4); min-width: 0; }
+@media (max-width: 479px) {
+  .panel { border-radius: 0; border-left: 0; border-right: 0; padding: var(--s3); }
+}

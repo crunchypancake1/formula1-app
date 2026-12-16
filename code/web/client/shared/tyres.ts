@@ -1,47 +1,6 @@
 import type { TyreSetInfo } from "../../shared/api";
 import { displayEnum } from "./format";
 
-export type TyreClass = "soft" | "medium" | "hard" | "inter" | "wet" | "unknown";
-
-export function tyreClass(visual: string | null | undefined): TyreClass {
-  switch (visual) {
-    case "SOFT":
-      return "soft";
-    case "MEDIUM":
-      return "medium";
-    case "HARD":
-      return "hard";
-    case "INTER":
-      return "inter";
-    case "WET":
-      return "wet";
-    default:
-      return "unknown";
-  }
-}
-
-export function tyreLetter(visual: string | null | undefined): string {
-  switch (visual) {
-    case "SOFT":
-      return "S";
-    case "MEDIUM":
-      return "M";
-    case "HARD":
-      return "H";
-    case "INTER":
-      return "I";
-    case "WET":
-      return "W";
-    default:
-      return "?";
-  }
-}
-
-/** The circled compound letter used on the board, the battle panel and the tyre-set list. */
-export function tyreIconHtml(visual: string | null | undefined): string {
-  return `<span class="tyre ${tyreClass(visual)}">${tyreLetter(visual)}</span>`;
-}
-
 /** "Medium · 10 laps · 1 stop" */
 export function tyreTip(visual: string | null | undefined, ageLaps: number | null | undefined, stops: number | null | undefined): string {
   const parts = [displayEnum(visual ?? "") || "Unknown tyre"];

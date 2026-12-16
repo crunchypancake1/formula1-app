@@ -22,14 +22,6 @@ export function pushHistory(history: number[] | undefined, value: number | null,
   return next.slice(-max);
 }
 
-/** Green at no wear through amber to red, for the tyre diagram. */
-export function wearColor(wear: number | null | undefined): string {
-  if (wear == null) return "#3a3a46";
-  const w = Math.min(100, Math.max(0, wear));
-  const hue = Math.round(130 - w * 1.3);
-  return `hsl(${hue} 65% 38%)`;
-}
-
 export function retiredMessage(row: Pick<BoardRow, "current_lap_num" | "retirement_reason" | "result_status">): string {
   const lap = row.current_lap_num ? ` on lap ${row.current_lap_num}` : "";
   const reason = row.retirement_reason && row.retirement_reason !== "FINISHED" ? ` — ${displayEnum(row.retirement_reason)}` : "";

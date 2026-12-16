@@ -1,5 +1,6 @@
 import type { LiveResponse, PositionsResponse } from "../../shared/api";
-import { escapeHtml, formatClock } from "../shared/format";
+import { BOARD_FINAL_CLASS, boardHead, button, DASHBOARD_IDS, dashboardShell, emptyState, skeleton } from "../../ui/components";
+import { formatClock } from "../shared/format";
 import { reconcile } from "../shared/keyed";
 import { ClockAnchor, startPolling } from "../shared/poll";
 import { initTips, syncTip } from "../shared/tip";
@@ -40,55 +41,19 @@ function store(key: string, value: string): void {
   }
 }
 
-function skeleton(): string {
-  const rows = Array.from({ length: 10 }, () => '<div class="skeleton-row"></div>').join("");
-  return `<div class="page"><div class="header skeleton-header"></div><div class="layout"><section class="panel">${rows}</section></div></div>`;
-}
-
 function emptyHtml(error: string | null): string {
-  const retry = error ? '<button type="button" class="retry" data-retry>Try again</button>' : "";
-  const title = error ? "Can’t reach the live feed" : "No session right now";
-  const body = error
-    ? escapeHtml(error)
-    : "Nothing is being tracked at the moment. This page updates by itself the moment a practice, qualifying or race session starts.";
-  return `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><h1>${title}</h1><p>${body}</p>${retry}</div>`;
-}
-
-function shell(): string {
-  return `<div class="page">
-  <div id="sticky" class="sticky-bar" hidden></div>
-  <header id="header" class="header"></header>
-  <div id="trackstatus"></div>
-  <div class="layout">
-    <section class="panel board-panel">
-      <div class="panel-head"><h2 id="board-title">Leaderboard</h2><span id="board-note" class="note"></span></div>
-      <div id="board" class="board"><div id="board-head" class="row head"></div><div id="rows" class="rows"></div></div>
-    </section>
-    <div class="side">
-      <section class="panel"><h2>Track map</h2><div id="map" class="track-map-wrap"></div></section>
-      <section class="panel feed-panel" id="feed"></section>
-    </div>
-  </div>
-</div>`;
-}
-
-function boardHead(kind: string, final: boolean, mode: GapMode): string {
-  const gapBtn = `<button type="button" class="gap-toggle" data-gap-toggle aria-label="Switch gap column">${gapHeading(kind as "race", mode)} ⇄</button>`;
-  const h = (cls: string, text: string) => `<span class="${cls}">${text}</span>`;
-  if (final) {
-    return kind === "race"
-      ? h("c-pos", "POS") + h("", "DRIVER") + h("c-gap", "TIME / GAP") + h("c-last desk", "LAPS") + h("c-best desk", "BEST") + h("c-pits desk", "PITS") + h("c-grid desk", "±") + h("c-status", "")
-      : h("c-pos", "POS") + h("", "DRIVER") + h("c-best", "BEST") + h("c-gap", "GAP P1") + h("c-status", "");
-  }
-  return kind === "race"
-    ? h("c-pos", "POS") + h("", "DRIVER") + h("c-gap", gapBtn) + h("c-last desk", "LAST") + h("c-best desk", "BEST") + h("c-pits desk", "PITS") + h("c-grid desk", "±") + h("c-tyre", '<span class="desk">TYRE</span>') + h("c-status", "")
-    : h("c-pos", "POS") + h("", "DRIVER") + h("c-best", "BEST") + h("c-gap", gapBtn) + h("c-last desk", "LAST") + h("c-tyre", '<span class="desk">TYRE</span>') + h("c-status", "");
+  return emptyState({
+    icon: "clock",
+    heading: error ? "Can’t reach the live feed" : "No session right now",
+    message: error ?? "Nothing is being tracked at the moment. This page updates by itself the moment a practice, qualifying or race session starts.",
+    actions: error ? [button({ label: "Try again", data: { retry: "" } })] : [],
+  });
 }
 
 function renderStickyObserver(): void {
   observer?.disconnect();
-  const header = document.getElementById("header");
-  const sticky = document.getElementById("sticky");
+  const header = document.getElementById(DASHBOARD_IDS.header);
+  const sticky = document.getElementById(DASHBOARD_IDS.sticky);
   if (!header || !sticky || !("IntersectionObserver" in window)) return;
   observer = new IntersectionObserver(([entry]) => {
     sticky.hidden = entry.isIntersecting;
@@ -110,9 +75,9 @@ function render(data: LiveResponse): void {
   const key = `${data.session.session_uid}|${data.state === "ended" ? "final" : "live"}`;
   if (key !== sessionUid) {
     map?.destroy();
-    app.innerHTML = shell();
+    app.innerHTML = dashboardShell();
     sessionUid = key;
-    map = new TrackMap(document.getElementById("map")!);
+    map = new TrackMap(document.getElementById(DASHBOARD_IDS.map)!);
     renderStickyObserver();
   }
 
@@ -123,30 +88,30 @@ function render(data: LiveResponse): void {
   const status = statusFor(data);
 
   clock.set(data.timeline?.session_time_left, data.timeline?.game_paused);
-  document.getElementById("header")!.innerHTML = headerHtml(data);
-  const sticky = document.getElementById("sticky")!;
+  document.getElementById(DASHBOARD_IDS.header)!.innerHTML = headerHtml(data);
+  const sticky = document.getElementById(DASHBOARD_IDS.sticky)!;
   sticky.innerHTML = stickyHtml(data, status);
-  document.getElementById("trackstatus")!.innerHTML = ended ? "" : trackStatusHtml(status);
+  document.getElementById(DASHBOARD_IDS.trackStatus)!.innerHTML = ended ? "" : trackStatusHtml(status);
 
-  const board = document.getElementById("board")!;
+  const board = document.getElementById(DASHBOARD_IDS.board)!;
   board.dataset.kind = kind;
-  board.classList.toggle("final", !!classification);
+  board.classList.toggle(BOARD_FINAL_CLASS, !!classification);
   const headKey = `${kind}|${mode}|${!!classification}`;
-  const head = document.getElementById("board-head")!;
+  const head = document.getElementById(DASHBOARD_IDS.boardHead)!;
   if (head.dataset.sig !== headKey) {
-    head.innerHTML = boardHead(kind, !!classification, mode);
+    head.innerHTML = boardHead({ kind, final: !!classification, gapLabel: gapHeading(kind, mode) });
     head.dataset.sig = headKey;
   }
-  document.getElementById("board-title")!.textContent = classification ? "Classification" : "Leaderboard";
-  document.getElementById("board-note")!.textContent =
+  document.getElementById(DASHBOARD_IDS.boardTitle)!.textContent = classification ? "Classification" : "Leaderboard";
+  document.getElementById(DASHBOARD_IDS.boardNote)!.textContent =
     classification?.source === "provisional" || classification?.source === "derived" ? "Provisional" : "";
 
   const items = classification
     ? classificationItems(classification.rows, kind, youId)
     : boardItems(data.board, kind, mode, data.cutoff ?? null, youId);
-  reconcile(document.getElementById("rows")!, items);
+  reconcile(document.getElementById(DASHBOARD_IDS.boardRows)!, items);
 
-  const feed = document.getElementById("feed")!;
+  const feed = document.getElementById(DASHBOARD_IDS.feed)!;
   const feedMarkup = feedHtml(data.feed ?? [], feedFilter, feedExpanded);
   if (feed.dataset.sig !== feedMarkup) {
     feed.innerHTML = feedMarkup;
@@ -158,7 +123,7 @@ function render(data: LiveResponse): void {
   last = data;
 }
 
-app.innerHTML = skeleton();
+app.innerHTML = skeleton({ rows: 10 });
 
 app.addEventListener("click", (e) => {
   const t = e.target as Element;

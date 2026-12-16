@@ -1,0 +1,81 @@
+:root {
+  color-scheme: dark;
+
+  --bg: #0a0a0d;
+  --panel: #16161c;
+  --panel-alt: #1d1d25;
+  --panel-shine: #25252f;
+  --border: #2a2a34;
+  --border-strong: #3a3a46;
+  --text: #eaeaef;
+  --text-dim: #9494a3;
+  --accent: #e10600;
+  --link: #6ea8fe;
+
+  --on-accent: #fff;
+  --on-signal: #111;
+
+  --purple: #b833ff;
+  --purple-text: #d08aff;
+  --green: #2ecc71;
+  --yellow: #f5c518;
+  --amber: #ff9f1c;
+  --red: #ff4b45;
+  --blue-text: #8db8ff;
+
+  --tint-grey: rgba(148, 148, 163, 0.2);
+  --tint-grey-strong: rgba(148, 148, 163, 0.25);
+  --tint-blue: rgba(59, 130, 246, 0.2);
+  --tint-amber: rgba(255, 159, 28, 0.2);
+  --tint-red: rgba(255, 75, 69, 0.2);
+  --tint-green: rgba(46, 204, 113, 0.2);
+  --tint-purple: rgba(184, 51, 255, 0.2);
+  --tint-yellow: rgba(245, 197, 24, 0.2);
+
+  --you-bg: rgba(255, 255, 255, 0.04);
+  --you-outline: rgba(255, 255, 255, 0.35);
+  --you-border: rgba(255, 255, 255, 0.4);
+  --sticky-bg: rgba(10, 10, 13, 0.94);
+
+  --tyre-soft: #e8002d;
+  --tyre-medium: #f5c518;
+  --tyre-hard: #d8d8d8;
+  --tyre-inter: #2ecc71;
+  --tyre-wet: #3b82f6;
+  --tyre-unknown: #7a7a86;
+
+  --wear-fresh: #22a037;
+  --wear-worn: #a02222;
+
+  --flag-edge: #777;
+  --flag-edge-light: #aaa;
+
+  --tip-bg: #2a2a34;
+  --shadow-tip: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  --map-track: #3a3a46;
+  --map-sc: #8a6a1c;
+  --map-red: #7a1c1a;
+  --map-label: #4b4b5a;
+  --map-glow: rgba(245, 197, 24, 0.8);
+
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-18: 1.125rem;
+  --fs-24: 1.5rem;
+  --fs-32: 2rem;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius: 10px;
+  --radius-pill: 999px;
+}

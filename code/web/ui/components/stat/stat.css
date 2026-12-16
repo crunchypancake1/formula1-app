@@ -1,0 +1,6 @@
+.stat { text-align: right; }
+.stat--start { text-align: left; }
+.stat__value { font-size: var(--fs-18); font-weight: 700; }
+.stat__label { font-size: var(--fs-12); color: var(--text-dim); }
+.stat--lg .stat__value { font-size: var(--fs-32); line-height: 1.05; }
+.stat--lg .stat__label { letter-spacing: 0.06em; }

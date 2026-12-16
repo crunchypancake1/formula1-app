@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { build } from "esbuild";
 
 const out = "public/build";
@@ -16,4 +17,21 @@ await build({
   logLevel: "info",
 });
 
-copyFileSync("client/styles.css", `${out}/styles.css`);
+function cssFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return cssFiles(path);
+      return entry.name.endsWith(".css") ? [path] : [];
+    });
+}
+
+const stylesheets = [
+  "ui/tokens.css",
+  "ui/base.css",
+  ...cssFiles("ui/components"),
+  ...cssFiles("client"),
+];
+
+writeFileSync(`${out}/styles.css`, stylesheets.map((file) => readFileSync(file, "utf8")).join("\n"));

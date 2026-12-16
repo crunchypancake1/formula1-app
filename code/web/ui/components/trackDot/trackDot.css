@@ -1,0 +1,4 @@
+.track-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.track-dot--yellow { background: var(--yellow); }
+.track-dot--sc, .track-dot--vsc { background: var(--amber); }
+.track-dot--red { background: var(--accent); }

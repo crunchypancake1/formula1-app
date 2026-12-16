@@ -1,0 +1,8 @@
+.sticky-bar {
+  position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; align-items: center; gap: var(--s3);
+  min-height: 48px; padding: 0 var(--s3); background: var(--sticky-bg); border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(6px); font-size: var(--fs-13); font-weight: 600;
+}
+.sticky-bar[hidden] { display: none; }
+.sticky-bar__label { flex: 0 1 auto; }
+.sticky-bar__action { margin-left: auto; }

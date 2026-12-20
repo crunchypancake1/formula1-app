@@ -32,7 +32,7 @@ a { color: var(--link); }
   container: page / inline-size;
   max-inline-size: var(--page-max);
   margin-inline: auto;
-  padding-block: 0 calc(var(--s7) + 0.5rem + env(safe-area-inset-bottom));
+  padding-block: 0 calc(var(--s8) + env(safe-area-inset-bottom));
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   --edge-radius: 0;
   --edge-radius-sm: 0;

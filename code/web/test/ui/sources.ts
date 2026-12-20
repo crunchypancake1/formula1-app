@@ -44,8 +44,7 @@ export function ownsClass(namespace: string, className: string): boolean {
 }
 
 export function classesDefinedIn(css: string): string[] {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  return [...withoutComments.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+  return [...stripComments(css).matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
 }
 
 const INTERPOLATION = "\u0000";

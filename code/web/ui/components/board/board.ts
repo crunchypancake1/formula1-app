@@ -21,7 +21,7 @@ export interface BoardIds {
 
 export function board({ id, headId, rowsId }: BoardIds): string {
   return (
-    `<div id="${escapeHtml(id)}" class="board">` +
+    `<div id="${escapeHtml(id)}" class="board" role="region" aria-label="Leaderboard" tabindex="0">` +
     `<div id="${escapeHtml(headId)}" class="board__row board__row--head"></div>` +
     `<div id="${escapeHtml(rowsId)}" class="board__rows"></div></div>`
   );

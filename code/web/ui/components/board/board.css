@@ -1,4 +1,4 @@
-.board { --cols: 1.8rem minmax(0, 1fr) 4.2rem 2rem 4.8rem; overflow-x: auto; }
+.board { --cols: 1.8rem minmax(0, 1fr) 4.2rem 2rem 4.8rem; overflow: auto hidden; }
 .board[data-kind="qualifying"], .board[data-kind="practice"] { --cols: 1.8rem minmax(0, 1fr) 4.2rem 4.2rem 2rem; }
 .board.board--final[data-kind="race"] { --cols: 1.8rem minmax(0, 1fr) 6.4rem 3.4rem; }
 .board.board--final[data-kind="qualifying"], .board.board--final[data-kind="practice"] { --cols: 1.8rem minmax(0, 1fr) 4.4rem 4.2rem 3.4rem; }

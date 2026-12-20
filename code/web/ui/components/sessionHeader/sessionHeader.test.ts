@@ -17,6 +17,7 @@ describe("sessionHeader", () => {
     expect(sessionHeader(base)).not.toContain("Your race");
     expect(sessionHeader({ ...base, yourRace: true })).toContain('href="/me"');
     expect(sessionHeader(base)).toContain('href="/news"');
+    expect(sessionHeader({ ...base, yourRace: true })).toMatch(/<span class="session-header__links">.*\/me.*\/news.*<\/span>/);
   });
 
   it("shows the readout and weather when there are any", () => {

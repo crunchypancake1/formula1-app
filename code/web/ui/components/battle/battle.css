@@ -1,11 +1,11 @@
-.battle { display: grid; gap: var(--s2); }
+.battle { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .battle__row {
-  display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3);
   border: 1px solid var(--border); border-radius: var(--radius-md); min-block-size: var(--target);
 }
 .battle__row--you { border-color: var(--you-border); background: var(--you-bg); }
 .battle__row--close { border-color: var(--green); }
-.battle__name { flex: 1; font-weight: 600; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.battle__name { flex: 1 1 4rem; font-weight: 600; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .battle__name--team { color: var(--team-text); }
 .battle__gap { min-inline-size: 5.5rem; text-align: end; color: var(--text-dim); }
 .battle__gap--close { color: var(--green); font-weight: 700; }

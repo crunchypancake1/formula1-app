@@ -316,7 +316,10 @@ query. Specific changes:
   track; the 4.2rem gap track fits `+123.456`, about 3.9rem). The row's `column-gap` becomes
   `var(--s1)` in the base and `0.375rem` from `@container panel (width >= 40rem)`. At 320px this
   leaves the driver name about 3.4rem.
-- `.board__gap-toggle`: `min-block-size: var(--target-compact)`; hover gated.
+- `.board__gap-toggle`: `min-block-size: var(--target-compact)`; hover gated. Base
+  `white-space: normal` so `INTERVAL ⇄` / `TO AHEAD ⇄` (about 4.9–5.1rem) wrap onto two lines in
+  the 4.2rem narrow gap track and the head row grows; `white-space: nowrap` again inside
+  `@container panel (width >= 40rem)`.
 - Convert `6px`, `42px`, `40px`, `32px`, `-6px` and friends to rem; the `.board__name` fixed
   `height`/`line-height` become `min-block-size: 2.5rem; line-height: 2.5rem`.
 
@@ -386,7 +389,8 @@ else" to include element defaults, `:focus-visible` and the edge properties.
   `.board__name` is at least 3rem wide at 320px and at least 6rem at 1024px. Check clipping with
   bounding boxes, not `scrollWidth` (an end-aligned cell overflows toward the start, which
   `scrollWidth` does not count): for every cell of every `.board__row`, each child's rect lies inside
-  the cell's rect within 0.5px. The race fixture must include an `OVERTAKE` status, a `+2 LAPS` gap, a
+  the cell's rect within 0.5px, skipping children whose rect has zero width and zero height
+  (`display: none`/`contents`). The race fixture must include an `OVERTAKE` status, a `+2 LAPS` gap, a
   `+123.456` gap, two-digit positions and the longest real driver name. Run 375 once more with
   `hasTouch: true, isMobile: true` to check the coarse-pointer target sizes cause no overflow.
 - Larger default font: repeat 375 and 1280 after setting the browser's default font size, not the

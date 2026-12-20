@@ -27,7 +27,7 @@ export function dashboardShell(): string {
   });
   const trackMap = panel({ title: "Track map", body: `<div id="${ids.map}" class="track-map-wrap"></div>` });
   return (
-    `<div class="page">${stickyBarFrame({ id: ids.sticky })}${sessionHeaderFrame({ id: ids.header })}` +
+    `${stickyBarFrame({ id: ids.sticky })}<div class="page">${sessionHeaderFrame({ id: ids.header })}` +
     `<div id="${ids.trackStatus}"></div>` +
     `<div class="layout">${leaderboard}<div class="side">${trackMap}${panel({ id: ids.feed, body: "" })}</div></div></div>`
   );

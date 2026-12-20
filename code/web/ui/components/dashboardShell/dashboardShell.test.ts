@@ -9,6 +9,11 @@ describe("dashboardShell", () => {
     }
   });
 
+  it("renders the sticky bar outside the page container", () => {
+    const html = dashboardShell();
+    expect(html.indexOf(`id="${DASHBOARD_IDS.sticky}"`)).toBeLessThan(html.indexOf('class="page"'));
+  });
+
   it("starts with an unselected board the view will configure", () => {
     expect(dashboardShell()).toContain('class="board"');
   });

@@ -186,6 +186,7 @@ function gateHtml(d: MeResponse): string | null {
 function panels(d: MeResponse): KeyedItem[] {
   const back = { key: "back", html: backLink({ href: "/", label: "Dashboard" }) };
   const item = (key: string, html: string): KeyedItem => ({ key, html });
+  const half = (key: string, html: string): KeyedItem => ({ key, html, className: "page__half" });
 
   switch (d.meState) {
     case "retired":
@@ -217,8 +218,8 @@ function panels(d: MeResponse): KeyedItem[] {
         back,
         item("identity", identityHtml(d)),
         item("battle", battleHtml(d)),
-        item("tyresets", tyreSetsHtml(d)),
-        item("tyresnow", tyresNowHtml(d)),
+        half("tyresets", tyreSetsHtml(d)),
+        half("tyresnow", tyresNowHtml(d)),
       ];
   }
 }
@@ -232,10 +233,10 @@ function render(d: MeResponse): void {
   }
 
   clock.set(d.timeline?.session_time_left, d.timeline?.game_paused);
-  let view = app.querySelector<HTMLElement>(".page--narrow");
+  let view = app.querySelector<HTMLElement>(".page--personal");
   if (!view) {
-    app.innerHTML = '<div class="page page--narrow"></div>';
-    view = app.querySelector<HTMLElement>(".page--narrow")!;
+    app.innerHTML = '<div class="page page--personal"></div>';
+    view = app.querySelector<HTMLElement>(".page--personal")!;
   }
   reconcile(view, panels(d));
   syncTip();

@@ -7,6 +7,7 @@ function stubDom() {
   const rafs = new Map<number, FrameRequestCallback>();
   let id = 0;
   const listeners = { add: 0 };
+  const observer = { observe: 0, disconnect: 0 };
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
     rafs.set(++id, cb);
     return id;
@@ -19,9 +20,20 @@ function stubDom() {
       opts?.signal?.addEventListener("abort", () => (listeners.add -= 1));
     },
   });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {
+        observer.observe += 1;
+      }
+      disconnect() {
+        observer.disconnect += 1;
+      }
+    }
+  );
   vi.stubGlobal("window", target());
   vi.stubGlobal("document", { ...target(), hidden: false });
-  return { rafs, listeners };
+  return { rafs, listeners, observer };
 }
 
 function container() {
@@ -59,7 +71,7 @@ describe("TrackMap", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("leaves one animation loop and no listeners once earlier maps are destroyed", () => {
-    const { rafs, listeners } = stubDom();
+    const { rafs, listeners, observer } = stubDom();
     const a = new TrackMap(container());
     const b = new TrackMap(container());
     expect(rafs.size).toBe(2);
@@ -68,6 +80,8 @@ describe("TrackMap", () => {
     b.destroy();
     expect(rafs.size).toBe(0);
     expect(listeners.add).toBe(0);
+    expect(observer.observe).toBe(2);
+    expect(observer.disconnect).toBe(2);
 
     const c = new TrackMap(container());
     expect(rafs.size).toBe(1);

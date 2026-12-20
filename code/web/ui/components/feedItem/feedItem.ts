@@ -23,6 +23,6 @@ export function feedItem(props: FeedItemProps): string {
     `<span class="feed-item__when mono">${escapeHtml(props.when)}</span>` +
     `<span class="feed-item__icon">${flagIcon({ icon: props.icon })}</span>` +
     `<span class="feed-item__body">${driver}<span>${escapeHtml(props.headline)}</span>${detail}</span>` +
-    `${props.chip ? chip(props.chip) : ""}</li>`
+    `${props.chip ? `<span class="feed-item__chip">${chip(props.chip)}</span>` : ""}</li>`
   );
 }

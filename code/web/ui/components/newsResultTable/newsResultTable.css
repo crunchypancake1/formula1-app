@@ -1,9 +1,16 @@
 .news-result-table {
-  margin-top: var(--s6); padding: var(--s4); background: var(--panel); border: 1px solid var(--border);
-  border-radius: var(--radius); overflow-x: auto;
+  margin-block-start: var(--s6); padding: var(--s4); background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 .news-result-table__heading { margin: 0 0 var(--s3); }
-.news-result-table__table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
-.news-result-table__table th { text-align: left; color: var(--text-dim); font-weight: 600; padding: var(--s1) var(--s2); }
-.news-result-table__table td { padding: var(--s1) var(--s2); border-top: 1px solid var(--border); }
+.news-result-table__scroll { overflow-x: auto; }
+.news-result-table__table { inline-size: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--step--1); }
+.news-result-table__table th { text-align: start; color: var(--text-dim); font-weight: 600; padding: var(--s1) var(--s2); }
+.news-result-table__table td { padding: var(--s1) var(--s2); border-block-start: 1px solid var(--border); }
+.news-result-table__table :is(th, td):nth-child(1) { position: sticky; inset-inline-start: 0; inline-size: 3rem; background: var(--panel); }
+.news-result-table__table :is(th, td):nth-child(2) { position: sticky; inset-inline-start: 3rem; background: var(--panel); }
 .news-result-table__num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.news-result-table__team { display: block; color: var(--text-dim); font-size: var(--step--1); }
+@container page (width >= 30rem) {
+  .news-result-table__team { display: inline; }
+}

@@ -1,12 +1,14 @@
 .button {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--s4);
+  display: inline-flex; align-items: center; justify-content: center; min-block-size: var(--target); padding: 0 var(--s4);
   background: var(--panel-alt); border: 1px solid var(--border); border-radius: var(--radius-md); color: var(--text);
   font-weight: 600; text-decoration: none;
 }
-.button:hover { border-color: var(--accent); }
 .button--compact, .button--small { padding: 0 var(--s3); font-size: var(--step--1); white-space: nowrap; }
-.button--small { min-height: 36px; }
+.button--small { min-block-size: var(--target-compact); }
 .button--ghost { background: none; }
-.button--ghost:hover { border-color: var(--border); }
-.button--block { width: 100%; margin-top: var(--s2); font-size: var(--step--1); }
-.button--plain { background: none; border: 0; padding: 0; color: var(--link); font-weight: inherit; text-decoration: underline; }
+.button--block { width: 100%; margin-block-start: var(--s2); font-size: var(--step--1); }
+.button--plain { min-block-size: 0; background: none; border: 0; padding: 0; color: var(--link); font-weight: inherit; text-decoration: underline; }
+@media (hover: hover) {
+  .button:hover { border-color: var(--accent); }
+  .button--ghost:hover { border-color: var(--border); }
+}

@@ -1,4 +1,4 @@
-.tyre-wear { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); max-width: 280px; margin: 0 auto; }
+.tyre-wear { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); max-inline-size: 17.5rem; margin-inline: auto; }
 .tyre-wear__corner {
   display: flex; justify-content: space-between; align-items: center; padding: var(--s3); border-radius: var(--radius-md); font-weight: 600;
   background: color-mix(in hsl, var(--wear-worn) calc(var(--wear) * 1%), var(--wear-fresh));

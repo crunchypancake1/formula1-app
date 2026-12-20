@@ -1,1 +1,1 @@
-.tyre-button { min-width: 36px; min-height: 40px; display: grid; place-items: center; }
+.tyre-button { min-inline-size: var(--target-dense); min-block-size: var(--target-dense); display: grid; place-items: center; }

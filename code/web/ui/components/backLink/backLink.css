@@ -1,3 +1,7 @@
-.back-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-dim); font-size: var(--step--1); text-decoration: none; }
-.back-link:hover { color: var(--text); }
-@media (max-width: 479px) { .back-link { padding: 0 var(--s3); } }
+.back-link {
+  display: inline-flex; align-items: center; min-block-size: var(--target); padding-inline: var(--edge-inset, 0);
+  color: var(--text-dim); font-size: var(--step--1); text-decoration: none;
+}
+@media (hover: hover) {
+  .back-link:hover { color: var(--text); }
+}

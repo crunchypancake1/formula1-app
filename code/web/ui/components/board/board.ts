@@ -29,9 +29,9 @@ export function board({ id, headId, rowsId }: BoardIds): string {
 
 type Cell = "pos" | "driver" | "gap" | "best" | "last" | "pits" | "grid" | "tyre" | "status";
 
-function cell(name: Cell, content: string, options: { desktop?: boolean; modifiers?: readonly string[] } = {}): string {
+function cell(name: Cell, content: string, options: { wide?: boolean; modifiers?: readonly string[] } = {}): string {
   const classes = [`board__${name}`, ...(options.modifiers ?? []).map((m) => `board__${name}--${m}`)];
-  if (options.desktop) classes.push("board__desktop");
+  if (options.wide) classes.push("board__wide");
   return `<span class="${classes.join(" ")}">${content}</span>`;
 }
 
@@ -48,13 +48,13 @@ export function boardHead({ kind, final, gapLabel }: BoardHeadProps): string {
   const status = cell("status", "");
   if (final) {
     return kind === "race"
-      ? pos + driver + cell("gap", "TIME / GAP") + cell("last", "LAPS", { desktop: true }) + cell("best", "BEST", { desktop: true }) + cell("pits", "PITS", { desktop: true }) + cell("grid", "±", { desktop: true }) + status
+      ? pos + driver + cell("gap", "TIME / GAP") + cell("last", "LAPS", { wide: true }) + cell("best", "BEST", { wide: true }) + cell("pits", "PITS", { wide: true }) + cell("grid", "±", { wide: true }) + status
       : pos + driver + cell("best", "BEST") + cell("gap", "GAP P1") + status;
   }
-  const tyre = cell("tyre", '<span class="board__desktop">TYRE</span>');
+  const tyre = cell("tyre", '<span class="board__wide">TYRE</span>');
   return kind === "race"
-    ? pos + driver + cell("gap", gapToggle) + cell("last", "LAST", { desktop: true }) + cell("best", "BEST", { desktop: true }) + cell("pits", "PITS", { desktop: true }) + cell("grid", "±", { desktop: true }) + tyre + status
-    : pos + driver + cell("best", "BEST") + cell("gap", gapToggle) + cell("last", "LAST", { desktop: true }) + tyre + status;
+    ? pos + driver + cell("gap", gapToggle) + cell("last", "LAST", { wide: true }) + cell("best", "BEST", { wide: true }) + cell("pits", "PITS", { wide: true }) + cell("grid", "±", { wide: true }) + tyre + status
+    : pos + driver + cell("best", "BEST") + cell("gap", gapToggle) + cell("last", "LAST", { wide: true }) + tyre + status;
 }
 
 export type LapTone = "session-best" | "personal-best";
@@ -93,7 +93,7 @@ function driverCell(props: BoardRowProps): string {
     : `<span class="board__name">${escapeHtml(props.driver)}</span>`;
   const pill = props.status ? statusPill(props.status) : "";
   const sub = props.kind !== "race" && !props.final && pill ? `<span class="board__sub-status">${pill}</span>` : "";
-  return cell("driver", `${teamBar({ team: props.team })}${teamLogo({ team: props.team })}<span class="board__driver-text">${name}${sub}</span>`);
+  return cell("driver", `${teamBar({ team: props.team })}<span class="board__logo">${teamLogo({ team: props.team })}</span><span class="board__driver-text">${name}${sub}</span>`);
 }
 
 function gapCell({ text, close, leader, dnf }: BoardRowProps["gap"]): string {
@@ -122,13 +122,13 @@ export function boardRow(props: BoardRowProps): BoardParts {
   const driver = driverCell(props);
   const gap = gapCell(props.gap);
   const status = cell("status", props.status ? statusPill(props.status) : "");
-  const gridCell = cell("grid", escapeHtml(grid.text), { desktop: true, modifiers: grid.tone ? [grid.tone] : [] });
+  const gridCell = cell("grid", escapeHtml(grid.text), { wide: true, modifiers: grid.tone ? [grid.tone] : [] });
   const raceCells = (tail: string) =>
-    pos + driver + gap + cell("last", value(last), { desktop: true }) + cell("best", value(props.best), { desktop: true }) + cell("pits", value(pits), { desktop: true }) + gridCell + tail;
+    pos + driver + gap + cell("last", value(last), { wide: true }) + cell("best", value(props.best), { wide: true }) + cell("pits", value(pits), { wide: true }) + gridCell + tail;
   let html: string;
   if (props.kind === "race") html = raceCells(props.final ? status : tyreCell(props.tyre) + status);
   else if (props.final) html = pos + driver + cell("best", value(props.best)) + gap + status;
-  else html = pos + driver + cell("best", value(props.best)) + gap + cell("last", value(last), { desktop: true }) + tyreCell(props.tyre) + status;
+  else html = pos + driver + cell("best", value(props.best)) + gap + cell("last", value(last), { wide: true }) + tyreCell(props.tyre) + status;
   return { className: rowClass(props), html };
 }
 

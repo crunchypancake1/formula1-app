@@ -10,6 +10,12 @@ describe("newsResultTable", () => {
     expect(html).toContain("1:32:05.123");
   });
 
+  it("wraps the table in a focusable, labelled scroll region and marks the team", () => {
+    const html = newsResultTable({ rows: [row] });
+    expect(html).toContain('<div class="news-result-table__scroll" role="region" aria-label="Race result" tabindex="0"><table');
+    expect(html).toContain('<span class="news-result-table__team"> FERRARI</span>');
+  });
+
   it("escapes every cell", () => {
     const html = newsResultTable({ rows: [{ position: "<script>", driver: "<script>", team: "<script>", grid: "<script>", time: "<script>", bestLap: "<script>", points: "<script>" }] });
     expect(html).not.toContain("<script>");

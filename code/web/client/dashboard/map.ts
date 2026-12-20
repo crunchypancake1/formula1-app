@@ -41,7 +41,6 @@ interface CarMeta {
   gap: string;
 }
 
-const HALF_DOT = 9;
 const EASE_MS = 250;
 const STALE_MS = 2500;
 const FLASHBACK_JUMP_M = 200;
@@ -112,11 +111,10 @@ export class TrackMap {
   private raf: number | null = null;
   private last: number | null = null;
   private readonly abort = new AbortController();
+  private readonly resizeObserver: ResizeObserver;
 
   constructor(private container: HTMLElement) {
     const { signal } = this.abort;
-    window.addEventListener("resize", () => this.recomputeScale(), { signal });
-    window.addEventListener("orientationchange", () => this.recomputeScale(), { signal });
     document.addEventListener(
       "visibilitychange",
       () => {
@@ -130,12 +128,15 @@ export class TrackMap {
       },
       { signal }
     );
+    this.resizeObserver = new ResizeObserver(() => this.recomputeScale());
+    this.resizeObserver.observe(container);
     this.raf = requestAnimationFrame((t) => this.tick(t));
   }
 
-  /** Stops the animation loop and removes the listeners; the instance is unusable afterwards. */
+  /** Stops the animation loop and removes the listeners and the size observer; the instance is unusable afterwards. */
   destroy(): void {
     this.abort.abort();
+    this.resizeObserver.disconnect();
     if (this.raf !== null) cancelAnimationFrame(this.raf);
     this.raf = null;
     this.reset();
@@ -356,7 +357,7 @@ export class TrackMap {
       el.textContent = String(meta.race_number);
       if (pt) {
         el.style.display = "grid";
-        el.style.transform = `translate3d(${pt.x * this.scale!.x - HALF_DOT}px,${pt.y * this.scale!.y - HALF_DOT}px,0)`;
+        el.style.transform = `translate3d(${pt.x * this.scale!.x}px,${pt.y * this.scale!.y}px,0)`;
       } else {
         el.style.display = "none";
       }

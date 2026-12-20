@@ -44,8 +44,7 @@ export function ownsClass(namespace: string, className: string): boolean {
 }
 
 export function classesDefinedIn(css: string): string[] {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  return [...withoutComments.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
+  return [...stripComments(css).matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
 }
 
 const INTERPOLATION = "\u0000";
@@ -94,4 +93,37 @@ export function classUses({ path, text }: Source): ClassUse[] {
   for (const m of text.matchAll(CLASS_NAME)) uses.push(...tokensOf(path, m[1] ?? m[2] ?? m[3]));
   for (const call of text.matchAll(CLASS_LIST_CALL)) uses.push(...tokensOf(path, call[1] ?? call[2]));
   return uses;
+}
+
+export function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+export interface AtRule {
+  name: string;
+  prelude: string;
+  bodyStart: number;
+  bodyEnd: number;
+}
+
+export function atRules(css: string): AtRule[] {
+  const rules: AtRule[] = [];
+  for (const match of css.matchAll(/@([a-z-]+)/g)) {
+    const open = css.indexOf("{", match.index);
+    const terminator = css.indexOf(";", match.index);
+    if (open < 0 || (terminator >= 0 && terminator < open)) continue;
+    let depth = 0;
+    let close = open;
+    for (; close < css.length; close++) {
+      if (css[close] === "{") depth++;
+      else if (css[close] === "}" && --depth === 0) break;
+    }
+    rules.push({
+      name: match[1],
+      prelude: css.slice(match.index + match[0].length, open).trim(),
+      bodyStart: open + 1,
+      bodyEnd: close,
+    });
+  }
+  return rules;
 }

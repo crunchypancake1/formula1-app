@@ -21,7 +21,7 @@ export function newsPage({ title, heading, body }: NewsPageProps): string {
 </head>
 <body class="news-page">
 <nav class="news-page__nav"><a href="/">← Live</a><a href="/news">News</a></nav>
-<main>${headline}${body}</main>
+<main class="news-page__main">${headline}${body}</main>
 </body>
 </html>`;
 }

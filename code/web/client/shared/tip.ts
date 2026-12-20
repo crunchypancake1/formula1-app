@@ -43,27 +43,27 @@ export function syncTip(): void {
 }
 
 export function initTips(): void {
-  const hoverCapable = window.matchMedia("(hover: hover)").matches;
+  const hover = window.matchMedia("(hover: hover)");
+  const tipTarget = (node: EventTarget | null) => (node as Element | null)?.closest("[data-tip]") ?? null;
 
   document.addEventListener("click", (e) => {
-    const target = (e.target as Element | null)?.closest("[data-tip]") ?? null;
+    const target = tipTarget(e.target);
     if (!target) return hideTip();
-    if (owner === target) return hoverCapable ? undefined : hideTip();
+    if (owner === target) return hover.matches ? undefined : hideTip();
     showTip(target, target.getAttribute("data-tip") ?? "");
   });
 
-  if (hoverCapable) {
-    document.addEventListener("mouseover", (e) => {
-      const target = (e.target as Element | null)?.closest("[data-tip]") ?? null;
-      if (target && target !== owner) showTip(target, target.getAttribute("data-tip") ?? "");
-    });
-    document.addEventListener("mouseout", (e) => {
-      const target = (e.target as Element | null)?.closest("[data-tip]") ?? null;
-      if (target && target === owner && !target.contains(e.relatedTarget as Node | null)) hideTip();
-    });
-  }
+  document.addEventListener("mouseover", (e) => {
+    const target = tipTarget(e.target);
+    if (hover.matches && target && target !== owner) showTip(target, target.getAttribute("data-tip") ?? "");
+  });
+  document.addEventListener("mouseout", (e) => {
+    const target = tipTarget(e.target);
+    if (hover.matches && target && target === owner && !target.contains(e.relatedTarget as Node | null)) hideTip();
+  });
 
   window.addEventListener("scroll", hideTip, { passive: true });
+  window.addEventListener("resize", hideTip);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hideTip();
   });

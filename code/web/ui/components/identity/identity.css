@@ -1,5 +1,5 @@
 .identity { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--s3); }
 .identity__main { display: flex; align-items: center; gap: var(--s3); }
-.identity__name { font-size: var(--fs-18); font-weight: 700; }
-.identity__sub { color: var(--text-dim); font-size: var(--fs-13); }
-.identity__stats { display: flex; gap: var(--s5); }
+.identity__name { font-size: var(--step-1); font-weight: 700; }
+.identity__sub { color: var(--text-dim); font-size: var(--step--1); }
+.identity__stats { display: flex; flex-wrap: wrap; gap: var(--s5); }

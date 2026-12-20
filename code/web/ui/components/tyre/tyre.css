@@ -1,6 +1,6 @@
 .tyre {
   display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem;
-  border-radius: 50%; border: 2px solid currentColor; font-size: 0.62rem; font-weight: 800;
+  border-radius: 50%; border: 2px solid currentColor; font-size: var(--step--4); font-weight: 800;
 }
 .tyre--soft { color: var(--tyre-soft); }
 .tyre--medium { color: var(--tyre-medium); }

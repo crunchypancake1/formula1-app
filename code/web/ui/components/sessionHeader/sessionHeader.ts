@@ -22,8 +22,10 @@ export interface SessionHeaderProps {
 
 export function sessionHeader({ ended, title, track, readout, weather, yourRace }: SessionHeaderProps): string {
   const links =
+    `<span class="session-header__links">` +
     (yourRace ? buttonLink({ href: "/me", label: "Your race →", size: "compact" }) : "") +
-    buttonLink({ href: "/news", label: "News", size: "compact" });
+    buttonLink({ href: "/news", label: "News", size: "compact" }) +
+    `</span>`;
   const hero = readout ? stat({ ...readout, size: "lg" }) : "";
   return (
     `<div class="session-header__main">${badge({ kind: ended ? "finished" : "live" })}<div>` +

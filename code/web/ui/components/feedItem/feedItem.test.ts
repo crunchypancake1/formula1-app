@@ -15,7 +15,7 @@ describe("feedItem", () => {
     expect(html).toContain("flag-icon__yellow");
     expect(html).toContain('style="--team-text: #');
     expect(html).toContain("Turn 4");
-    expect(html).toContain("chip--amber");
+    expect(html).toContain('<span class="feed-item__chip"><span class="chip chip--amber">');
   });
 
   it("omits what is absent", () => {

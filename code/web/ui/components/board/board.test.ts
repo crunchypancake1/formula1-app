@@ -26,6 +26,7 @@ describe("board", () => {
   it("names the elements its view updates", () => {
     const html = board({ id: "b", headId: "h", rowsId: "r" });
     expect(html).toContain('id="b" class="board"');
+    expect(html).toContain('role="region" aria-label="Leaderboard" tabindex="0"');
     expect(html).toContain('id="h"');
     expect(html).toContain('id="r"');
   });

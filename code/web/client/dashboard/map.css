@@ -1,19 +1,19 @@
-.track-map-wrap { position: relative; width: 100%; aspect-ratio: 4 / 3; }
-.track-map-wrap .track-map-svg { width: 100%; height: 100%; display: block; color: var(--map-track); }
+.track-map-wrap { position: relative; inline-size: 100%; aspect-ratio: 4 / 3; }
+.track-map-wrap .track-map-svg { inline-size: 100%; block-size: 100%; display: block; color: var(--map-track); }
 .track-map-wrap .zone {
   color: var(--map-track); stroke: currentColor; fill: none; stroke-width: 10; stroke-linejoin: round; stroke-linecap: round; opacity: 0.85;
   transition: color 0.3s;
 }
-.track-map-wrap .zone.yellow { color: var(--yellow); filter: drop-shadow(0 0 5px var(--map-glow)); opacity: 1; }
+.track-map-wrap .zone.yellow { color: var(--yellow); filter: drop-shadow(0 0 0.3rem var(--map-glow)); opacity: 1; }
 .track-map-wrap.map-sc .zone { stroke-dasharray: 16 8; color: var(--map-sc); }
 .track-map-wrap.map-sc .zone.yellow { color: var(--yellow); }
 .track-map-wrap.map-red .zone { color: var(--map-red); }
 .track-map-wrap .corner-num, .track-map-wrap .corner-dot { fill: var(--map-label); stroke: none; }
-.track-map-wrap .corner-num { font: bold 12px Arial, sans-serif; }
+.track-map-wrap .corner-num { font: 700 var(--map-label-size) Arial, sans-serif; }
 .track-map-wrap .sf-line { stroke: currentColor; stroke-width: 3; }
 .car-dot {
-  position: absolute; top: 0; left: 0; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 2px solid var(--bg);
-  display: grid; place-items: center; font-size: 9px; font-weight: 800; will-change: transform;
+  position: absolute; inset: 0 auto auto 0; width: 1.125rem; height: 1.125rem; translate: -50% -50%; padding: 0; border-radius: 50%; border: 2px solid var(--bg);
+  display: grid; place-items: center; font-size: var(--step--4); font-weight: 800; will-change: transform;
 }
 .car-dot.you { box-shadow: 0 0 0 2px var(--on-accent); }
-.no-map { display: grid; place-items: center; min-height: 160px; color: var(--text-dim); font-size: var(--fs-13); text-align: center; }
+.no-map { display: grid; place-items: center; min-block-size: 10rem; color: var(--text-dim); font-size: var(--step--1); text-align: center; }

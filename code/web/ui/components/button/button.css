@@ -4,9 +4,9 @@
   font-weight: 600; text-decoration: none;
 }
 .button:hover { border-color: var(--accent); }
-.button--compact, .button--small { padding: 0 var(--s3); font-size: var(--fs-13); white-space: nowrap; }
+.button--compact, .button--small { padding: 0 var(--s3); font-size: var(--step--1); white-space: nowrap; }
 .button--small { min-height: 36px; }
 .button--ghost { background: none; }
 .button--ghost:hover { border-color: var(--border); }
-.button--block { width: 100%; margin-top: var(--s2); font-size: var(--fs-13); }
+.button--block { width: 100%; margin-top: var(--s2); font-size: var(--step--1); }
 .button--plain { background: none; border: 0; padding: 0; color: var(--link); font-weight: inherit; text-decoration: underline; }

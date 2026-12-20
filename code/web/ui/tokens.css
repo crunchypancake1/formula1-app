@@ -59,23 +59,49 @@
   --map-label: #4b4b5a;
   --map-glow: rgba(245, 197, 24, 0.8);
 
-  --fs-12: 0.75rem;
-  --fs-13: 0.8125rem;
-  --fs-15: 0.9375rem;
-  --fs-18: 1.125rem;
-  --fs-24: 1.5rem;
-  --fs-32: 2rem;
+  --step--4: 0.625rem;
+  --step--3: 0.6875rem;
+  --step--2: 0.75rem;
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: clamp(1rem, 0.9643rem + 0.1786vi, 1.125rem);
+  --step-2: clamp(1.25rem, 1.1786rem + 0.3571vi, 1.5rem);
+  --step-3: clamp(1.5rem, 1.3571rem + 0.7143vi, 2rem);
+  --step-4: clamp(1.75rem, 1.5357rem + 1.0714vi, 2.5rem);
 
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 20px;
-  --s6: 24px;
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.25rem;
+  --s6: 1.5rem;
+  --s7: 2rem;
+  --s8: 3rem;
+
+  --gutter: clamp(0.75rem, 0.3929rem + 1.7857vi, 2rem);
+  --space-panel: clamp(0.75rem, 0.6786rem + 0.3571vi, 1rem);
+
+  --page-max: 87.5rem;
+  --page-max-wide: 120rem;
+  --personal-max: 45rem;
+  --personal-max-wide: 72rem;
+  --measure: 68ch;
+
+  --target: 2.75rem;
+  --target-compact: 2rem;
+  --target-dense: 2rem;
+  --sticky-height: 3rem;
+
+  --focus: var(--link);
+  --map-label-size: 12px;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius: 10px;
   --radius-pill: 999px;
+}
+
+@media (any-pointer: coarse) {
+  :root { --target-compact: var(--target); }
 }

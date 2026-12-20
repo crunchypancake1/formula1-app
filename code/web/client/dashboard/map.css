@@ -13,7 +13,7 @@
 .track-map-wrap .sf-line { stroke: currentColor; stroke-width: 3; }
 .car-dot {
   position: absolute; top: 0; left: 0; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 2px solid var(--bg);
-  display: grid; place-items: center; font-size: 9px; font-weight: 800; will-change: transform;
+  display: grid; place-items: center; font-size: var(--step--4); font-weight: 800; will-change: transform;
 }
 .car-dot.you { box-shadow: 0 0 0 2px var(--on-accent); }
-.no-map { display: grid; place-items: center; min-height: 160px; color: var(--text-dim); font-size: var(--fs-13); text-align: center; }
+.no-map { display: grid; place-items: center; min-height: 160px; color: var(--text-dim); font-size: var(--step--1); text-align: center; }

@@ -1,6 +1,6 @@
 .badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: var(--radius-xs);
-  font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.06em; color: var(--on-accent);
+  font-size: var(--step--2); font-weight: 700; letter-spacing: 0.06em; color: var(--on-accent);
 }
 .badge--live { background: var(--accent); }
 .badge__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--on-accent); animation: badge-pulse 1.4s infinite; }

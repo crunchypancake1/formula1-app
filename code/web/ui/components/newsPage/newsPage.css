@@ -1,5 +1,5 @@
 .news-page { max-width: 68ch; margin: 0 auto; padding: var(--s4); }
-.news-page__nav { display: flex; gap: var(--s4); padding: var(--s3) 0 var(--s5); font-size: var(--fs-13); }
+.news-page__nav { display: flex; gap: var(--s4); padding: var(--s3) 0 var(--s5); font-size: var(--step--1); }
 .news-page__nav a { color: var(--text-dim); text-decoration: none; }
 .news-page__nav a:hover { color: var(--text); }
-.news-page__title { font-size: var(--fs-32); margin: 0 0 var(--s5); }
+.news-page__title { font-size: var(--step-3); margin: 0 0 var(--s5); }

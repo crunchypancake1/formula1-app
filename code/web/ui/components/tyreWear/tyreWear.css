@@ -4,4 +4,4 @@
   background: color-mix(in hsl, var(--wear-worn) calc(var(--wear) * 1%), var(--wear-fresh));
 }
 .tyre-wear__corner--unknown { background: var(--border-strong); }
-.tyre-wear__label { font-size: var(--fs-12); opacity: 0.85; }
+.tyre-wear__label { font-size: var(--step--2); opacity: 0.85; }

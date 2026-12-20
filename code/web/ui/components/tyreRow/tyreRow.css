@@ -1,8 +1,8 @@
 .tyre-row {
   display: grid; grid-template-columns: 4rem 3.5rem 1fr auto; align-items: center; gap: var(--s2);
-  padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--fs-13);
+  padding: var(--s2) 0; border-bottom: 1px solid var(--border); font-size: var(--step--1);
 }
 .tyre-row:last-child { border-bottom: 0; }
 .tyre-row--fitted { font-weight: 700; }
 .tyre-row__count { margin-left: var(--s2); color: var(--text-dim); font-weight: 600; }
-.tyre-row__fit { color: var(--text-dim); font-size: var(--fs-12); }
+.tyre-row__fit { color: var(--text-dim); font-size: var(--step--2); }

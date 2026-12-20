@@ -27,11 +27,16 @@ function cssFiles(dir) {
     });
 }
 
-const stylesheets = [
-  "ui/tokens.css",
-  "ui/base.css",
-  ...cssFiles("ui/components"),
-  ...cssFiles("client"),
+const layers = [
+  { name: "tokens", files: ["ui/tokens.css"] },
+  { name: "base", files: ["ui/base.css"] },
+  { name: "components", files: cssFiles("ui/components") },
+  { name: "views", files: cssFiles("client") },
 ];
 
-writeFileSync(`${out}/styles.css`, stylesheets.map((file) => readFileSync(file, "utf8")).join("\n"));
+const bundle = [
+  `@layer ${layers.map((layer) => layer.name).join(", ")};`,
+  ...layers.map(({ name, files }) => `@layer ${name} {\n${files.map((file) => readFileSync(file, "utf8")).join("\n")}\n}`),
+].join("\n");
+
+writeFileSync(`${out}/styles.css`, bundle);

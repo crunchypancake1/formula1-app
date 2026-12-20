@@ -1,5 +1,5 @@
-.news-article__headline { font-size: var(--fs-32); line-height: 1.15; margin: var(--s2) 0 var(--s3); }
-.news-article__standfirst { font-size: var(--fs-18); color: var(--text-dim); line-height: 1.45; margin: 0 0 var(--s6); }
-.news-article__body { font-size: 1.0625rem; line-height: 1.7; }
+.news-article__headline { font-size: var(--step-3); line-height: 1.15; margin: var(--s2) 0 var(--s3); }
+.news-article__standfirst { font-size: var(--step-1); color: var(--text-dim); line-height: 1.45; margin: 0 0 var(--s6); }
+.news-article__body { font-size: var(--step-1); line-height: 1.7; }
 .news-article__body p { margin: 0 0 var(--s4); }
-.news-article__body h2 { font-size: var(--fs-18); margin: var(--s6) 0 var(--s2); }
+.news-article__body h2 { font-size: var(--step-1); margin: var(--s6) 0 var(--s2); }

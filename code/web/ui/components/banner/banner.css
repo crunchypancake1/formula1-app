@@ -1,2 +1,2 @@
 .banner { text-align: center; display: grid; gap: var(--s3); justify-items: center; }
-.banner__heading { color: var(--text); font-size: var(--fs-18); font-weight: 600; margin-bottom: var(--s3); }
+.banner__heading { color: var(--text); font-size: var(--step-1); font-weight: 600; margin-bottom: var(--s3); }

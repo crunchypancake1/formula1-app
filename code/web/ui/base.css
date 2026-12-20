@@ -7,7 +7,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font: var(--fs-15) / 1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: var(--step-0) / 1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
 }
@@ -16,8 +16,8 @@ h1, h2 { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 a { color: var(--link); }
 .mono { font-variant-numeric: tabular-nums; }
-.muted { color: var(--text-dim); font-size: var(--fs-13); }
-.hint { display: block; margin-top: var(--s1); font-size: var(--fs-12); }
+.muted { color: var(--text-dim); font-size: var(--step--1); }
+.hint { display: block; margin-top: var(--s1); font-size: var(--step--2); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

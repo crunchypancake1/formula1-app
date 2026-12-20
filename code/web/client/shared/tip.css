@@ -1,6 +1,6 @@
 .tip {
   position: fixed; z-index: 50; max-width: 260px; padding: 6px 10px; border-radius: 6px;
-  background: var(--tip-bg); border: 1px solid var(--border-strong); color: var(--text); font-size: var(--fs-12); box-shadow: var(--shadow-tip);
+  background: var(--tip-bg); border: 1px solid var(--border-strong); color: var(--text); font-size: var(--step--2); box-shadow: var(--shadow-tip);
   pointer-events: none;
 }
 .tip[hidden] { display: none; }
